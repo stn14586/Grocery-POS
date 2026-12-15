@@ -1,0 +1,64 @@
+:root {
+  --bg: #f4f5f2; --panel: #fff; --ink: #1d2320; --muted: #66706a; --line: #dde1dc;
+  --brand: #146c43; --brand-2: #0f5132; --warn: #b45309; --bad: #b42318; --soft: #e8f3ec;
+  --radius: 10px; font-size: 15px;
+}
+* { box-sizing: border-box }
+body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink) }
+a { color: var(--brand) }
+nav { display: flex; gap: 2px; align-items: center; background: var(--brand-2); padding: 0 12px; height: 46px }
+nav .logo { color: #fff; font-weight: 700; margin-right: 18px; letter-spacing: .3px }
+nav a { color: #cfe8da; text-decoration: none; padding: 13px 14px; font-weight: 500 }
+nav a.on, nav a:hover { color: #fff; background: rgba(255,255,255,.12) }
+nav .sp { flex: 1 } nav .clock { color: #cfe8da; font-variant-numeric: tabular-nums }
+main { padding: 14px; max-width: 1400px; margin: 0 auto }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px }
+h2 { font-size: 17px; margin: 0 0 10px }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.grid { display: grid; gap: 14px }
+input, select, button, textarea { font: inherit; border-radius: 8px }
+input, select, textarea { border: 1px solid #c8cec9; padding: 8px 10px; background: #fff; min-width: 0 }
+input:focus, select:focus { outline: 2px solid var(--brand); border-color: transparent }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted) }
+button { border: 1px solid #c8cec9; background: #fff; padding: 8px 14px; cursor: pointer; font-weight: 600 }
+button:hover { background: #f0f2ef }
+button.primary { background: var(--brand); color: #fff; border-color: var(--brand) }
+button.primary:hover { background: var(--brand-2) }
+button.danger { color: var(--bad) }
+button.big { padding: 14px 22px; font-size: 18px }
+table { width: 100%; border-collapse: collapse }
+th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted);
+     border-bottom: 1px solid var(--line); padding: 8px 6px; position: sticky; top: 0; background: var(--panel) }
+td { padding: 7px 6px; border-bottom: 1px solid #eef0ed; vertical-align: middle }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums }
+tr.sel td { background: var(--soft) }
+.muted { color: var(--muted) } .small { font-size: 12px }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 20px; font-size: 12px; background: #eef0ed }
+.tag.warn { background: #fef3c7; color: var(--warn) } .tag.bad { background: #fee4e2; color: var(--bad) }
+.tag.ok { background: var(--soft); color: var(--brand) }
+.toast { position: fixed; right: 16px; bottom: 16px; background: #1d2320; color: #fff; padding: 12px 16px;
+         border-radius: 8px; opacity: 0; transition: .2s; pointer-events: none; z-index: 99; max-width: 420px }
+.toast.show { opacity: 1 } .toast.err { background: var(--bad) }
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center;
+            justify-content: center; z-index: 50 }
+.modal-bg.show { display: flex }
+.modal { background: #fff; border-radius: 12px; padding: 18px; width: min(560px, 94vw); max-height: 90vh; overflow: auto }
+.kbd { font: 11px monospace; border: 1px solid #c8cec9; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px }
+.stat .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums } .stat .l { color: var(--muted); font-size: 13px }
+
+/* billing */
+.bill-wrap { display: grid; grid-template-columns: 1fr 340px; gap: 14px; height: calc(100vh - 74px) }
+.bill-left { display: flex; flex-direction: column; min-height: 0 }
+.scanbox { font-size: 22px; padding: 12px 14px; width: 100%; font-family: monospace }
+.lines { flex: 1; overflow: auto; margin-top: 10px }
+.lines input.q { width: 76px; text-align: right }
+.total-box { background: var(--brand-2); color: #fff; border-radius: var(--radius); padding: 16px }
+.total-box .amt { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1 }
+.paymodes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
+.paymodes button.on { background: var(--brand); color: #fff; border-color: var(--brand) }
+.opt { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; margin-bottom: 8px; padding: 12px }
+.opt .p { font-size: 22px }
+@media (max-width: 900px) { .bill-wrap { grid-template-columns: 1fr; height: auto } }
+.bill-wrap > * { min-width: 0 }
+aside label { min-width: 0 } aside input { width: 100% }

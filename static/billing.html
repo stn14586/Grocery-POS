@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Billing - Grocery POS</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main style="padding-top:12px">
+ <div class="bill-wrap">
+  <section class="bill-left panel">
+   <div class="row" style="flex-wrap:nowrap">
+    <input id="scan" class="scanbox" autocomplete="off" placeholder="Scan barcode or type PLU  ·  3*code = qty 3">
+    <button id="searchBtn" title="Search by name (F2)">Search <span class="kbd">F2</span></button>
+   </div>
+   <div class="lines">
+    <table>
+     <thead><tr><th>#</th><th>Item</th><th class="n">MRP</th><th class="n">Rate</th><th class="n">Qty</th><th class="n">Amount</th><th></th></tr></thead>
+     <tbody id="lines"></tbody>
+    </table>
+    <p id="empty" class="muted" style="text-align:center;margin-top:60px">Scan an item to start the bill</p>
+   </div>
+   <div class="small muted" style="margin-top:8px">
+    <span class="kbd">F2</span> search · <span class="kbd">F4</span> cash received · <span class="kbd">F8</span> save &amp; print ·
+    <span class="kbd">Ctrl</span>+<span class="kbd">Del</span> clear bill · click a qty to change it
+   </div>
+  </section>
+
+  <aside class="grid" style="align-content:start">
+   <div class="total-box">
+    <div class="small" style="opacity:.8">TO PAY</div>
+    <div class="amt">₹<span id="tot">0.00</span></div>
+    <div class="row small" style="justify-content:space-between;opacity:.85;margin-top:6px">
+     <span><span id="cnt">0</span> items</span><span>Saved ₹<span id="sav">0.00</span></span>
+    </div>
+   </div>
+   <div class="panel grid" style="gap:10px">
+    <div class="paymodes">
+     <button data-m="CASH" class="on">Cash</button><button data-m="UPI">UPI</button><button data-m="CARD">Card</button>
+    </div>
+    <div class="row" style="flex-wrap:nowrap">
+     <label style="flex:1">Discount ₹<input id="disc" type="number" step="0.5" min="0" value="0"></label>
+     <label style="flex:1">Cash received<input id="tender" type="number" step="1" min="0"></label>
+    </div>
+    <div class="row" style="justify-content:space-between"><span class="muted">Change to give</span><b style="font-size:20px">₹<span id="change">0.00</span></b></div>
+    <button id="save" class="primary big">Save &amp; Print <span class="kbd" style="color:#000">F8</span></button>
+   </div>
+   <div class="panel">
+    <h2>Recent bills</h2>
+    <table class="small"><tbody id="recent"></tbody></table>
+   </div>
+  </aside>
+ </div>
+</main>
+<iframe id="printer" style="display:none"></iframe>
+<script src="/static/common.js"></script>
+<script>
+nav("/");
+let bill = [], mode = "CASH", sel = -1;
+
+function totals() {
+  const gross = bill.reduce((s, l) => s + Math.round(l.qty * l.price * 100) / 100, 0);
+  const disc = Math.min(parseFloat($("#disc").value) || 0, gross);
+  const pay = Math.round(gross - disc);
+  const saved = bill.reduce((s, l) => s + (l.mrp - l.price) * l.qty, 0) + disc;
+  return { gross, disc, pay, saved };
+}
+
+function render() {
+  $("#lines").innerHTML = bill.map((l, i) => `<tr class="${i === sel ? "sel" : ""}">
+    <td class="muted">${i + 1}</td>
+    <td><b>${esc(l.name)}</b>${l.pack_qty > 1 ? ` <span class="tag">pack of ${l.pack_qty}</span>` : ""}</td>
+    <td class="n muted">${money(l.mrp)}</td><td class="n">${money(l.price)}${l.sold_by_weight ? "<span class='small muted'>/kg</span>" : ""}</td>
+    <td class="n"><input class="q" type="number" step="${l.sold_by_weight ? "0.005" : "1"}" min="0" value="${l.qty}" data-i="${i}"></td>
+    <td class="n"><b>${money(l.qty * l.price)}</b></td>
+    <td><button class="danger" data-del="${i}" title="Remove">✕</button></td></tr>`).join("");
+  $("#empty").style.display = bill.length ? "none" : "";
+  const t = totals();
+  $("#tot").textContent = money(t.pay); $("#cnt").textContent = bill.length; $("#sav").textContent = money(t.saved);
+  const ten = parseFloat($("#tender").value) || 0;
+  $("#change").textContent = money(ten > t.pay ? ten - t.pay : 0);
+  const rows = $$("#lines tr"); if (rows.length) rows[rows.length - 1].scrollIntoView({ block: "nearest" });
+}
+
+function addLine(line) {
+  const same = bill.findIndex(l => l.item_id === line.item_id && l.batch_id === line.batch_id &&
+    l.pack_qty === line.pack_qty && l.price === line.price && !l.sold_by_weight);
+  if (same >= 0) { bill[same].qty += line.qty; sel = same; }
+  else { bill.push(line); sel = bill.length - 1; }
+  render();
+}
+
+async function askWeight(line) {
+  const m = modal(`<h2>${esc(line.name)}</h2><p class="muted">₹${money(line.price)} per kg</p>
+    <label>Weight in kg <input id="w" type="number" step="0.005" min="0" value="1" style="font-size:22px"></label>
+    <p class="small muted">Tip: 250 g = 0.25 · or type grams like 250g</p>
+    <div class="row" style="justify-content:flex-end"><button onclick="closeModal();focusScan()">Cancel</button><button class="primary" id="wok">Add</button></div>`);
+  const w = $("#w", m); w.type = "text"; w.select();
+  const ok = () => {
+    let v = w.value.trim().toLowerCase(), kg = v.endsWith("g") && !v.endsWith("kg") ? parseFloat(v) / 1000 : parseFloat(v);
+    if (!(kg > 0)) return toast("Enter a weight", true);
+    closeModal(); addLine({ ...line, qty: Math.round(kg * 1000) / 1000 }); focusScan();
+  };
+  $("#wok", m).onclick = ok; w.onkeydown = e => { if (e.key === "Enter") ok(); };
+}
+
+function chooseOption(res, qty) {
+  const m = modal(`<h2>${esc(res.item.name)}</h2><p class="muted">Two batches with different prices are in stock. Pick the MRP printed on this pack:</p>
+    ${res.options.map((o, i) => `<button class="opt" data-o="${i}"><span><span class="kbd">${i + 1}</span> MRP ₹${money(o.mrp)}
+      <span class="small muted">· ${o.batch_no ? "batch " + esc(o.batch_no) + " · " : ""}stock ${o.stock}${o.expiry ? " · exp " + o.expiry : ""}</span></span>
+      <span class="p">₹${money(o.price)}</span></button>`).join("")}`);
+  const pick = i => {
+    const o = res.options[i]; closeModal();
+    if (res.item.sold_by_weight && res.item.qty === 1) return askWeight({ ...res.item, batch_id: o.batch_id, mrp: o.mrp, price: o.price });
+    addLine({ ...res.item, qty: qty * (res.item.qty || 1), batch_id: o.batch_id, mrp: o.mrp, price: o.price }); focusScan();
+  };
+  $$(".opt", m).forEach(b => b.onclick = () => pick(+b.dataset.o));
+  m._key = e => { const n = parseInt(e.key); if (n >= 1 && n <= res.options.length) { e.preventDefault(); pick(n - 1); } };
+}
+
+async function doScan(raw) {
+  raw = raw.trim(); if (!raw) return;
+  let qty = 1, code = raw;
+  const mm = raw.match(/^(\d+(?:\.\d+)?)\s*[*xX]\s*(.+)$/);
+  if (mm) { qty = parseFloat(mm[1]); code = mm[2]; }
+  try {
+    const res = await api("/api/scan?code=" + encodeURIComponent(code));
+    if (res.status === "choose") return chooseOption(res, qty);
+    const line = res.line;
+    if (line.sold_by_weight && line.qty === 1 && !/^2\d{12}$/.test(code)) return askWeight(line);
+    addLine({ ...line, qty: line.qty * qty });
+  } catch (e) {
+    if (e.status === 404 && /^\d{8,14}$/.test(code)) {
+      toast(e.message + " - add it now", true);
+      itemForm({ _newBarcode: code }, it => setPrice(it, code));
+    } else if (e.status === 409) {
+      toast(e.message, true);
+      const id = (await api("/api/items?q=" + encodeURIComponent(code)))[0];
+      if (id) setPrice(id, code);
+    } else toast(e.message, true);
+  }
+}
+
+function setPrice(it, rescan) {
+  const m = modal(`<h2>Price for ${esc(it.name)}</h2>
+   <div class="grid" style="grid-template-columns:1fr 1fr">
+    <label>MRP ₹ (printed) <input id="p_mrp" type="number" step="0.01"></label>
+    <label>Selling price ₹ <input id="p_sp" type="number" step="0.01" placeholder="same as MRP"></label>
+   </div><p class="small muted">Stock can be added later from the Purchase screen.</p>
+   <div class="row" style="justify-content:flex-end"><button onclick="closeModal();focusScan()">Cancel</button><button class="primary" id="p_ok">Save &amp; add to bill</button></div>`);
+  $("#p_mrp", m).focus();
+  $("#p_ok", m).onclick = async () => {
+    const mrp = parseFloat($("#p_mrp").value), sp = parseFloat($("#p_sp").value) || mrp;
+    if (!(mrp > 0)) return toast("Enter MRP", true);
+    try {
+      await api("/api/purchases", { body: { supplier: "", invoice_no: "COUNTER", lines: [{ item_id: it.id, mrp, sell_price: sp, qty: 0 }] } });
+      closeModal(); await doScan(rescan || it.plu || ""); focusScan();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+function search() {
+  const m = modal(`<h2>Search item</h2><input id="sq" style="width:100%;font-size:18px" placeholder="Type name, brand or PLU">
+    <table class="small" style="margin-top:10px"><tbody id="sr"></tbody></table>
+    <p class="small muted">↑ ↓ to move · Enter to add · <a href="#" id="snew">+ New item</a></p>`);
+  let rows = [], at = 0;
+  const draw = () => $("#sr").innerHTML = rows.map((r, i) => `<tr class="${i === at ? "sel" : ""}" data-i="${i}" style="cursor:pointer">
+     <td>${esc(r.name)} <span class="muted">${esc(r.brand || "")}</span></td><td class="n">${r.price != null ? "₹" + money(r.price) : "<span class='tag warn'>no price</span>"}</td>
+     <td class="n muted">stock ${+(+r.stock).toFixed(3)}</td></tr>`).join("");
+  const go = r => { closeModal(); const code = r.plu || null; if (code) doScan(code); else api(`/api/items/${r.id}`).then(d => d.barcodes[0] ? doScan(d.barcodes[0].barcode) : addById(r)); focusScan(); };
+  const q = $("#sq", m); q.focus();
+  q.oninput = async () => { rows = await api("/api/items?q=" + encodeURIComponent(q.value)); at = 0; draw(); };
+  q.onkeydown = e => {
+    if (e.key === "ArrowDown") { at = Math.min(at + 1, rows.length - 1); draw(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { at = Math.max(at - 1, 0); draw(); e.preventDefault(); }
+    if (e.key === "Enter" && rows[at]) go(rows[at]);
+  };
+  $("#sr").onclick = e => { const tr = e.target.closest("tr"); if (tr) go(rows[+tr.dataset.i]); };
+  $("#snew").onclick = e => { e.preventDefault(); itemForm({ name: q.value }, it => setPrice(it, it.plu || (it.barcodes[0] || {}).barcode)); };
+  q.oninput();
+}
+async function addById(r) { // items without barcode or PLU
+  const d = await api(`/api/items/${r.id}`);
+  const b = d.batches.find(b => b.active && b.qty > 0) || d.batches.find(b => b.active);
+  if (!b) return setPrice(d);
+  const line = { item_id: d.id, name: d.name, gst_rate: d.gst_rate, hsn: d.hsn, qty: 1, pack_qty: 1, sold_by_weight: d.sold_by_weight, batch_id: b.id, mrp: b.mrp, price: b.sell_price };
+  d.sold_by_weight ? askWeight(line) : addLine(line);
+}
+
+async function save() {
+  if (!bill.length) return toast("Bill is empty", true);
+  const t = totals(), ten = parseFloat($("#tender").value) || null;
+  if (mode === "CASH" && ten !== null && ten < t.pay) return toast("Cash received is less than the bill", true);
+  $("#save").disabled = true;
+  try {
+    const r = await api("/api/sales", { body: { lines: bill, discount: t.disc, payment_mode: mode, tendered: ten } });
+    $("#printer").src = `/receipt/${r.sale_id}?autoprint=1`;
+    toast(`Saved ${r.bill_no} · ₹${money(r.total)}`);
+    bill = []; sel = -1; $("#disc").value = 0; $("#tender").value = ""; setMode("CASH"); render(); loadRecent();
+  } catch (e) { toast(e.message, true); }
+  $("#save").disabled = false; focusScan();
+}
+
+function setMode(m) { mode = m; $$(".paymodes button").forEach(b => b.classList.toggle("on", b.dataset.m === m)); }
+
+async function loadRecent() {
+  const r = await api("/api/sales");
+  $("#recent").innerHTML = r.slice(0, 8).map(s => `<tr><td>${esc(s.bill_no)}</td><td class="muted">${s.ts.slice(11, 16)}</td>
+    <td class="n">${s.cancelled ? "<span class='tag bad'>cancelled</span>" : "₹" + money(s.total)}</td>
+    <td><a href="/receipt/${s.id}?autoprint=0" target="_blank">view</a> · <a href="#" data-rp="${s.id}">print</a></td></tr>`).join("") || "<tr><td class='muted'>No bills yet today</td></tr>";
+}
+
+function focusScan() { setTimeout(() => { if (!$("#modal.show")) $("#scan").focus(); }, 30); }
+
+$("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; doScan(v); } };
+$("#lines").oninput = e => { if (e.target.dataset.i !== undefined) { bill[+e.target.dataset.i].qty = parseFloat(e.target.value) || 0; const t = totals(); $("#tot").textContent = money(t.pay); } };
+$("#lines").onchange = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i; if (!(bill[i].qty > 0)) bill.splice(i, 1); render(); focusScan(); } };
+$("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { bill.splice(+e.target.dataset.del, 1); render(); focusScan(); } };
+$("#recent").onclick = e => { if (e.target.dataset.rp) { e.preventDefault(); $("#printer").src = `/receipt/${e.target.dataset.rp}?autoprint=1&t=${Date.now()}`; } };
+$$(".paymodes button").forEach(b => b.onclick = () => { setMode(b.dataset.m); focusScan(); });
+$("#disc").oninput = $("#tender").oninput = render;
+$("#save").onclick = save; $("#searchBtn").onclick = search;
+document.addEventListener("keydown", e => {
+  const md = $("#modal.show");
+  if (md) { if (e.key === "Escape") { closeModal(); focusScan(); } else if (md.firstElementChild._key) md.firstElementChild._key(e); return; }
+  if (e.key === "F2") { e.preventDefault(); search(); }
+  if (e.key === "F4") { e.preventDefault(); $("#tender").focus(); }
+  if (e.key === "F8") { e.preventDefault(); save(); }
+  if (e.key === "Delete" && e.ctrlKey && bill.length && confirm("Clear this bill?")) { bill = []; render(); }
+  if (e.key === "Enter" && document.activeElement === $("#tender")) save();
+});
+document.addEventListener("click", e => { if (!e.target.closest("input,select,button,a,#modal,textarea")) focusScan(); });
+render(); loadRecent(); focusScan();
+</script>
+</body>
+</html>

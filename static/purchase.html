@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Purchase entry - Grocery POS</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main class="grid">
+ <section class="panel">
+  <h2>Purchase entry (goods received)</h2>
+  <div class="row">
+   <label>Supplier <input id="sup" list="sups" placeholder="Distributor name"><datalist id="sups"></datalist></label>
+   <label>Supplier invoice no. <input id="inv"></label>
+   <label>Date <input id="pdate" type="date"></label>
+  </div>
+  <div class="row" style="margin-top:12px;flex-wrap:nowrap">
+   <input id="scan" class="scanbox" style="font-size:18px" placeholder="Scan barcode, PLU or type item name, then Enter">
+   <button id="newItem">+ New item</button>
+  </div>
+  <table style="margin-top:10px">
+   <thead><tr><th>Item</th><th>Batch no</th><th class="n">MRP</th><th class="n">Selling price</th><th class="n">Cost (per unit)</th><th>Expiry</th><th class="n">Qty</th><th class="n">Value</th><th></th></tr></thead>
+   <tbody id="lines"></tbody>
+  </table>
+  <p id="empty" class="muted" style="text-align:center;padding:24px">Scan each item from the supplier's bill. MRP and price fill in from the last batch.</p>
+  <div class="row" style="justify-content:space-between;margin-top:12px">
+   <span class="muted">Selling price can be lower than MRP, never higher. A new MRP creates a new batch; old stock keeps its old price.</span>
+   <span>Total cost: <b style="font-size:20px">₹<span id="tot">0.00</span></b> <button id="save" class="primary big" style="margin-left:10px">Save purchase</button></span>
+  </div>
+ </section>
+ <section class="panel">
+  <h2>Recent purchases</h2>
+  <table><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Invoice</th><th class="n">Lines</th><th class="n">Total</th></tr></thead><tbody id="recent"></tbody></table>
+ </section>
+</main>
+<script src="/static/common.js"></script>
+<script>
+nav("/purchase");
+let lines = [];
+$("#pdate").value = today();
+
+function render() {
+  $("#lines").innerHTML = lines.map((l, i) => `<tr>
+   <td><b>${esc(l.name)}</b>${l.sold_by_weight ? " <span class='tag'>per kg</span>" : ""}</td>
+   <td><input data-i="${i}" data-f="batch_no" value="${esc(l.batch_no || "")}" style="width:90px"></td>
+   <td class="n"><input data-i="${i}" data-f="mrp" type="number" step="0.01" value="${l.mrp ?? ""}" style="width:90px;text-align:right"></td>
+   <td class="n"><input data-i="${i}" data-f="sell_price" type="number" step="0.01" value="${l.sell_price ?? ""}" style="width:90px;text-align:right"></td>
+   <td class="n"><input data-i="${i}" data-f="cost_price" type="number" step="0.01" value="${l.cost_price ?? ""}" style="width:90px;text-align:right"></td>
+   <td><input data-i="${i}" data-f="expiry" type="date" value="${l.expiry || ""}"></td>
+   <td class="n"><input data-i="${i}" data-f="qty" type="number" step="any" value="${l.qty ?? ""}" style="width:80px;text-align:right"></td>
+   <td class="n">${money((l.qty || 0) * (l.cost_price || 0))}</td>
+   <td><button class="danger" data-del="${i}">✕</button></td></tr>`).join("");
+  $("#empty").style.display = lines.length ? "none" : "";
+  $("#tot").textContent = money(lines.reduce((s, l) => s + (l.qty || 0) * (l.cost_price || 0), 0));
+}
+
+async function addItem(id) {
+  const d = await api(`/api/items/${id}`);
+  const last = d.batches[0] || {};
+  lines.push({ item_id: d.id, name: d.name, sold_by_weight: d.sold_by_weight, mrp: last.mrp, sell_price: last.sell_price, cost_price: last.cost_price, qty: "" });
+  render();
+  const qi = $$(`#lines input[data-f="qty"]`).pop(); qi && qi.focus();
+}
+
+async function lookup(v) {
+  v = v.trim(); if (!v) return;
+  try {
+    const r = await api("/api/scan?code=" + encodeURIComponent(v));
+    return addItem((r.line || r.item).item_id);
+  } catch (e) {
+    if (e.status === 409) { const f = await api("/api/items?q=" + encodeURIComponent(v)); if (f[0]) return addItem(f[0].id); }
+    if (e.status !== 404) return toast(e.message, true);
+  }
+  const found = await api("/api/items?q=" + encodeURIComponent(v));
+  if (found.length === 1) return addItem(found[0].id);
+  if (found.length > 1) {
+    const m = modal(`<h2>Pick item</h2><table>${found.map(f => `<tr style="cursor:pointer" data-id="${f.id}"><td>${esc(f.name)}</td><td class="muted">${esc(f.brand || "")}</td></tr>`).join("")}</table>`);
+    m.onclick = e => { const tr = e.target.closest("tr"); if (tr) { closeModal(); addItem(+tr.dataset.id); } };
+    return;
+  }
+  toast("Not found - create the item", true);
+  itemForm(/^\d{8,14}$/.test(v) ? { _newBarcode: v } : { name: v }, it => addItem(it.id));
+}
+
+$("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; lookup(v); } };
+$("#newItem").onclick = () => itemForm({}, it => addItem(it.id));
+$("#lines").oninput = e => { const i = e.target.dataset.i; if (i === undefined) return; const f = e.target.dataset.f;
+  lines[i][f] = ["mrp", "sell_price", "cost_price", "qty"].includes(f) ? (e.target.value === "" ? null : parseFloat(e.target.value)) : e.target.value;
+  if (f === "mrp" && (lines[i].sell_price == null || lines[i].sell_price > lines[i].mrp)) { lines[i].sell_price = lines[i].mrp; render(); }
+  $("#tot").textContent = money(lines.reduce((s, l) => s + (l.qty || 0) * (l.cost_price || 0), 0)); };
+$("#lines").onkeydown = e => { if (e.key === "Enter" && e.target.dataset.f === "qty") { render(); $("#scan").focus(); } };
+$("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { lines.splice(+e.target.dataset.del, 1); render(); } };
+$("#save").onclick = async () => {
+  const bad = lines.find(l => !(l.mrp > 0) || !(l.qty > 0));
+  if (!lines.length) return toast("Nothing to save", true);
+  if (bad) return toast(`${bad.name}: enter MRP and quantity`, true);
+  try {
+    const r = await api("/api/purchases", { body: { supplier: $("#sup").value, invoice_no: $("#inv").value, pdate: $("#pdate").value, lines } });
+    toast(`Purchase saved · ₹${money(r.total)}`); lines = []; $("#inv").value = ""; render(); loadRecent();
+  } catch (e) { toast(e.message, true); }
+};
+async function loadRecent() {
+  $("#sups").innerHTML = (await api("/api/suppliers")).map(s => `<option value="${esc(s.name)}">`).join("");
+  $("#recent").innerHTML = (await api("/api/purchases")).map(p => `<tr><td>${p.id}</td><td>${p.pdate}</td><td>${esc(p.supplier || "-")}</td><td>${esc(p.invoice_no || "")}</td><td class="n">${p.lines}</td><td class="n">₹${money(p.total)}</td></tr>`).join("");
+}
+render(); loadRecent(); $("#scan").focus();
+</script>
+</body>
+</html>
