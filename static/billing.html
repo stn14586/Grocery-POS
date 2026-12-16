@@ -14,12 +14,23 @@
     <button id="searchBtn" title="Search by name (F2)">Search <span class="kbd">F2</span></button>
    </div>
    <div class="lines">
-    <table>
-     <thead><tr><th>#</th><th>Item</th><th class="n">MRP</th><th class="n">Rate</th><th class="n">Qty</th><th class="n">Amount</th><th></th></tr></thead>
+    <table class="bill-table">
+     <thead><tr>
+      <th class="c">S.No</th><th>Item name</th><th>Unit</th><th class="n">MRP ₹</th><th class="n">Rate ₹</th>
+      <th class="n">Qty</th><th class="n">Disc ₹</th><th class="n">GST %</th><th class="n">Amount ₹</th><th></th>
+     </tr></thead>
      <tbody id="lines"></tbody>
     </table>
     <p id="empty" class="muted" style="text-align:center;margin-top:60px">Scan an item to start the bill</p>
    </div>
+   <table class="bill-sum">
+    <tr><td>Items <b id="s_cnt">0</b> · Total qty <b id="s_qty">0</b></td><td class="muted">MRP value</td><td class="n" id="s_mrp">0.00</td></tr>
+    <tr><td></td><td class="muted">Item discount (MRP − Rate)</td><td class="n" id="s_idisc">0.00</td></tr>
+    <tr><td></td><td>Sub total</td><td class="n" id="s_gross">0.00</td></tr>
+    <tr><td></td><td class="muted">Bill discount</td><td class="n" id="s_bdisc">0.00</td></tr>
+    <tr><td class="small muted" id="s_gst"></td><td class="muted">Round off</td><td class="n" id="s_round">0.00</td></tr>
+    <tr class="net"><td></td><td>Net amount</td><td class="n">₹<span id="s_net">0.00</span></td></tr>
+   </table>
    <div class="small muted" style="margin-top:8px">
     <span class="kbd">F2</span> search · <span class="kbd">F4</span> cash received · <span class="kbd">F8</span> save &amp; print ·
     <span class="kbd">Ctrl</span>+<span class="kbd">Del</span> clear bill · click a qty to change it
@@ -62,24 +73,55 @@ function totals() {
   const gross = bill.reduce((s, l) => s + Math.round(l.qty * l.price * 100) / 100, 0);
   const disc = Math.min(parseFloat($("#disc").value) || 0, gross);
   const pay = Math.round(gross - disc);
-  const saved = bill.reduce((s, l) => s + (l.mrp - l.price) * l.qty, 0) + disc;
-  return { gross, disc, pay, saved };
+  const itemDisc = bill.reduce((s, l) => s + (l.mrp - l.price) * l.qty, 0);
+  const mrpTotal = bill.reduce((s, l) => s + l.mrp * l.qty, 0);
+  const qty = bill.reduce((s, l) => s + (l.sold_by_weight ? 1 : l.qty), 0);
+  // Prices include GST: split the net (after bill discount, spread evenly) into tax per rate.
+  const factor = gross > 0 ? (gross - disc) / gross : 0, gst = {};
+  bill.forEach(l => {
+    const amt = l.qty * l.price * factor, r = +l.gst_rate || 0;
+    gst[r] = (gst[r] || 0) + (amt - amt / (1 + r / 100));
+  });
+  return { gross, disc, pay, saved: itemDisc + disc, itemDisc, mrpTotal, qty, round: pay - (gross - disc), gst };
 }
+
+function unitText(l) {
+  if (l.sold_by_weight) return "kg";
+  let u = l.net_qty ? `${+l.net_qty} ${esc(l.unit || "")}` : "pc";
+  if (l.pack_qty > 1) u += ` × ${l.pack_qty}`;
+  return u;
+}
+
+function fmtQty(l) { return l.sold_by_weight ? (+l.qty).toFixed(3) : +l.qty; }
 
 function render() {
   $("#lines").innerHTML = bill.map((l, i) => `<tr class="${i === sel ? "sel" : ""}">
-    <td class="muted">${i + 1}</td>
+    <td class="c muted">${i + 1}</td>
     <td><b>${esc(l.name)}</b>${l.pack_qty > 1 ? ` <span class="tag">pack of ${l.pack_qty}</span>` : ""}</td>
-    <td class="n muted">${money(l.mrp)}</td><td class="n">${money(l.price)}${l.sold_by_weight ? "<span class='small muted'>/kg</span>" : ""}</td>
-    <td class="n"><input class="q" type="number" step="${l.sold_by_weight ? "0.005" : "1"}" min="0" value="${l.qty}" data-i="${i}"></td>
-    <td class="n"><b>${money(l.qty * l.price)}</b></td>
+    <td class="muted">${unitText(l)}</td>
+    <td class="n muted">${money(l.mrp)}</td>
+    <td class="n">${money(l.price)}${l.sold_by_weight ? "<span class='small muted'>/kg</span>" : ""}</td>
+    <td class="n"><input class="q" type="number" step="${l.sold_by_weight ? "0.005" : "1"}" min="0" value="${fmtQty(l)}" data-i="${i}"></td>
+    <td class="n ${l.mrp > l.price ? "save" : "muted"}">${money((l.mrp - l.price) * l.qty)}</td>
+    <td class="n muted">${+l.gst_rate || 0}</td>
+    <td class="n"><b data-amt="${i}">${money(l.qty * l.price)}</b></td>
     <td><button class="danger" data-del="${i}" title="Remove">✕</button></td></tr>`).join("");
   $("#empty").style.display = bill.length ? "none" : "";
+  renderTotals();
+  const rows = $$("#lines tr"); if (rows.length) rows[rows.length - 1].scrollIntoView({ block: "nearest" });
+}
+
+function renderTotals() {
   const t = totals();
   $("#tot").textContent = money(t.pay); $("#cnt").textContent = bill.length; $("#sav").textContent = money(t.saved);
+  $("#s_cnt").textContent = bill.length; $("#s_qty").textContent = +t.qty.toFixed(3);
+  $("#s_mrp").textContent = money(t.mrpTotal); $("#s_idisc").textContent = money(t.itemDisc);
+  $("#s_gross").textContent = money(t.gross); $("#s_bdisc").textContent = money(t.disc);
+  $("#s_round").textContent = (t.round < 0 ? "−" : "") + money(Math.abs(t.round)); $("#s_net").textContent = money(t.pay);
+  const g = Object.entries(t.gst).filter(([, v]) => v > 0.004).sort((x, y) => x[0] - y[0]);
+  $("#s_gst").textContent = g.length ? "GST included: " + g.map(([r, v]) => `${r}% ₹${money(v)}`).join(" · ") : "";
   const ten = parseFloat($("#tender").value) || 0;
   $("#change").textContent = money(ten > t.pay ? ten - t.pay : 0);
-  const rows = $$("#lines tr"); if (rows.length) rows[rows.length - 1].scrollIntoView({ block: "nearest" });
 }
 
 function addLine(line) {
@@ -183,7 +225,7 @@ async function addById(r) { // items without barcode or PLU
   const d = await api(`/api/items/${r.id}`);
   const b = d.batches.find(b => b.active && b.qty > 0) || d.batches.find(b => b.active);
   if (!b) return setPrice(d);
-  const line = { item_id: d.id, name: d.name, gst_rate: d.gst_rate, hsn: d.hsn, qty: 1, pack_qty: 1, sold_by_weight: d.sold_by_weight, batch_id: b.id, mrp: b.mrp, price: b.sell_price };
+  const line = { item_id: d.id, name: d.name, gst_rate: d.gst_rate, hsn: d.hsn, unit: d.unit, net_qty: d.net_qty, qty: 1, pack_qty: 1, sold_by_weight: d.sold_by_weight, batch_id: b.id, mrp: b.mrp, price: b.sell_price };
   d.sold_by_weight ? askWeight(line) : addLine(line);
 }
 
@@ -213,12 +255,13 @@ async function loadRecent() {
 function focusScan() { setTimeout(() => { if (!$("#modal.show")) $("#scan").focus(); }, 30); }
 
 $("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; doScan(v); } };
-$("#lines").oninput = e => { if (e.target.dataset.i !== undefined) { bill[+e.target.dataset.i].qty = parseFloat(e.target.value) || 0; const t = totals(); $("#tot").textContent = money(t.pay); } };
+$("#lines").oninput = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i, l = bill[i]; l.qty = parseFloat(e.target.value) || 0;
+  $(`[data-amt="${i}"]`).textContent = money(l.qty * l.price); renderTotals(); } };
 $("#lines").onchange = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i; if (!(bill[i].qty > 0)) bill.splice(i, 1); render(); focusScan(); } };
 $("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { bill.splice(+e.target.dataset.del, 1); render(); focusScan(); } };
 $("#recent").onclick = e => { if (e.target.dataset.rp) { e.preventDefault(); $("#printer").src = `/receipt/${e.target.dataset.rp}?autoprint=1&t=${Date.now()}`; } };
 $$(".paymodes button").forEach(b => b.onclick = () => { setMode(b.dataset.m); focusScan(); });
-$("#disc").oninput = $("#tender").oninput = render;
+$("#disc").oninput = $("#tender").oninput = renderTotals;
 $("#save").onclick = save; $("#searchBtn").onclick = search;
 document.addEventListener("keydown", e => {
   const md = $("#modal.show");

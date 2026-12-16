@@ -100,3 +100,15 @@ def test_alerts(c):
 def test_misread_barcode(c):
     r = c.get("/api/scan", params={"code": "8906038500181"})
     assert r.status_code == 422 and "scan again" in r.json()["error"]
+
+
+def test_billing_item_table(c):
+    html = c.get("/").text
+    for col in ["S.No", "Item name", "Unit", "MRP", "Rate", "Qty", "Disc", "GST %", "Amount"]:
+        assert col in html
+    assert "Net amount" in html
+    r = c.get("/api/scan", params={"code": "8906002082506"}).json()
+    line = r.get("line") or r["item"]  # single batch, or MRP picker when batches differ
+    assert {"unit", "net_qty", "gst_rate"} <= line.keys()
+    for o in [r["line"]] if "line" in r else r["options"]:
+        assert o["price"] <= o["mrp"]
