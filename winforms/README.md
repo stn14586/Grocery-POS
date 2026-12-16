@@ -14,12 +14,59 @@ Purchase entry, Credit bills and Expenses, with the grocery rules kept:
 - Billing: code, Enter, Qty 1 with the cursor in Qty, Enter, next item.
 - Purchase keeps Cost per unit.
 
+## Status
+
+| Screen | Status |
+|---|---|
+| Billing (opens at start) | **Done 16-12-2026**: grid flow, 3 bills, MRP picker, payment, F2 bills, print |
+| Purchase entry (F10) | next |
+| Credit bills (F11) | next - billing already records credit and customers |
+| Expenses (F3) | next |
+
+Until those are built, F3 / F10 / F11 say "use the web app".
+
+## Billing keys (vvmbill's flow)
+
+Everything is typed into the grid; the yellow new row is always last.
+
+| Key | Does |
+|---|---|
+| Code, Enter | barcode, PLU or scale label. Letters = item search under the cell (↓ to choose, Enter to take). `3*code` = 3 of it |
+| Qty, Enter | 1 is filled in and selected. Loose items: `250` = 250 g, `1.5` = 1.5 kg. Then the next new row |
+| scan while in Qty | keeps the qty (1 for a new line) and adds the scanned item - the scanner never becomes a qty |
+| same pack again | adds to its line (loose items never join: each weighing is its own line) |
+| scale label (21-29) | added at once with its weight |
+| two MRPs in stock | picker: 1 / 2 / ... or ↑↓ Enter |
+| ↑↓ to a line, type, Enter | new code / qty; → to Rate (owner PIN once per bill, never above MRP) |
+| Del | removes the line (on the empty row: the line above) |
+| Enter on the empty row, or Space | PAY: ↑↓ CASH / UPI / CARD / CREDIT / SPLIT, F1 cash, F2 UPI (QR with amount), F5 card, F3 credit, F4 customer, Enter saves |
+| F1 / tab click | next of 3 bills (hold one customer, serve another) |
+| F2 | bills of a day: Enter reprint, F4 edit (owner PIN), Del cancel (owner PIN, stock back) |
+| F7 | print the last bill again (second print says DUPLICATE COPY) |
+| F9 | discount: % and/or Rs, Enter goes on to payment |
+| Esc | closes the list / drops what is half typed / clears the bill |
+
+The bill prints when saved (setting `print_on_save` = 1; 0 = only F7, like vvmbill).
+Printer: setting `printer_name` (empty = Windows default), roll width `receipt_width_mm` (80 or 58).
+
+## What the WinForms app adds to pos.db
+
+Only new tables (`customers`, `sale_payments`, `sale_log`) and two settings, so the web app
+keeps working on the same file. Split payments are one `sale_payments` row per mode;
+`sales.payment_mode` says CASH / UPI / CARD / CREDIT, or SPLIT. Bills made by the web app
+have no `sale_payments` rows and are read from `sales.payment_mode`. Bill numbers stay the
+web app's series (`B000123`).
+
 ## Build and run (on the shop PC)
 
 1. Open PowerShell in `D:\VSVBILL\Grocery-POS\winforms`.
 2. `dotnet build GroceryPOS.slnx`
 3. `dotnet test GroceryPOS.slnx`  (all must pass)
 4. `dotnet run --project src\GroceryPOS.App`
+
+Screen check (never touches the shop's pos.db): `GroceryPOS.App.exe --check <empty folder>`
+makes a throwaway pos.db there, drives the billing keys, and writes `check.log`
+(ends `ALL OK`) plus screenshots of billing, payment, bills and the receipt.
 
 | Folder | What |
 |---|---|

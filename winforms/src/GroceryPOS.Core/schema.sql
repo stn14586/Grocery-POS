@@ -96,3 +96,35 @@ CREATE TABLE IF NOT EXISTS sale_lines (
     hsn       TEXT,
     line_total REAL NOT NULL
 );
+
+-- ---------------------------------------------------------------- added by the WinForms app
+-- Only new tables: the web app ignores them, so both can open the same pos.db.
+
+CREATE TABLE IF NOT EXISTS customers (
+    id      INTEGER PRIMARY KEY,
+    name    TEXT NOT NULL,
+    mobile  TEXT,
+    created TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_customers_name ON customers(name COLLATE NOCASE);
+
+-- One row per payment mode on a bill (split payment). A bill made by the web app has none:
+-- then sales.payment_mode / sales.total say how it was paid.
+CREATE TABLE IF NOT EXISTS sale_payments (
+    id          INTEGER PRIMARY KEY,
+    sale_id     INTEGER NOT NULL REFERENCES sales(id),
+    mode        TEXT NOT NULL,                 -- CASH / UPI / CARD / CREDIT
+    amount      REAL NOT NULL,
+    customer_id INTEGER REFERENCES customers(id)   -- set on CREDIT rows
+);
+CREATE INDEX IF NOT EXISTS ix_sale_payments_sale ON sale_payments(sale_id);
+
+-- Every edit, cancel and duplicate print of a bill.
+CREATE TABLE IF NOT EXISTS sale_log (
+    id      INTEGER PRIMARY KEY,
+    sale_id INTEGER NOT NULL REFERENCES sales(id),
+    ts      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    action  TEXT NOT NULL,                     -- EDIT / CANCEL / PRINT / REPRINT
+    note    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sale_log_sale ON sale_log(sale_id);

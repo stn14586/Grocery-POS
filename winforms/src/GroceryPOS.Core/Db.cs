@@ -23,7 +23,63 @@ public static class Db
         ["expiry_alert_days"] = "30",
         ["allow_negative_stock"] = "1",
         ["lan_owner_only"] = "1",
+        ["printer_name"] = "",          // WinForms app: empty = Windows default printer
+        ["print_on_save"] = "1",        // WinForms app: 1 = print the bill when it is saved (0 = only F7, like vvmbill)
     };
+
+    /// <summary>All settings as a dictionary (missing keys fall back to the defaults).</summary>
+    public static Dictionary<string, string> Settings(SqliteConnection con)
+    {
+        var d = new Dictionary<string, string>(DefaultSettings);
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = "SELECT key, value FROM settings";
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) d[r.GetString(0)] = r.IsDBNull(1) ? "" : r.GetString(1);
+        return d;
+    }
+
+    /// <summary>A command with $name parameters: Db.Cmd(con, "... $id", ("$id", 5)).</summary>
+    public static SqliteCommand Cmd(SqliteConnection con, string sql, params (string name, object? value)[] args)
+    {
+        var cmd = con.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var (n, v) in args) cmd.Parameters.AddWithValue(n, v ?? DBNull.Value);
+        return cmd;
+    }
+
+    public static object? Scalar(SqliteConnection con, string sql, params (string, object?)[] args)
+    {
+        using var cmd = Cmd(con, sql, args);
+        var v = cmd.ExecuteScalar();
+        return v is DBNull ? null : v;
+    }
+
+    public static int Run(SqliteConnection con, string sql, params (string, object?)[] args)
+    {
+        using var cmd = Cmd(con, sql, args);
+        return cmd.ExecuteNonQuery();
+    }
+
+    public static long Insert(SqliteConnection con, string sql, params (string, object?)[] args)
+    {
+        using var cmd = Cmd(con, sql + "; SELECT last_insert_rowid();", args);
+        return (long)cmd.ExecuteScalar()!;
+    }
+
+    /// <summary>Rows as dictionaries (column name, any case).</summary>
+    public static List<Dictionary<string, object?>> Rows(SqliteConnection con, string sql, params (string, object?)[] args)
+    {
+        using var cmd = Cmd(con, sql, args);
+        using var r = cmd.ExecuteReader();
+        var list = new List<Dictionary<string, object?>>();
+        while (r.Read())
+        {
+            var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < r.FieldCount; i++) d[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+            list.Add(d);
+        }
+        return list;
+    }
 
     public static string DataDir()
     {
