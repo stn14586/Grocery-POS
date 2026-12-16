@@ -171,7 +171,7 @@ def get_or_create_supplier(con, name: str | None) -> int | None:
 
 
 def save_purchase(con, data: dict) -> dict:
-    """lines: [{item_id, batch_no, mrp, sell_price, cost_price, expiry, qty}]"""
+    """lines: [{item_id, batch_no, mrp, sell_price, expiry, qty, cost_price (optional)}]"""
     lines = data.get("lines") or []
     if not lines:
         raise POSError("Add at least one item")
@@ -188,7 +188,10 @@ def save_purchase(con, data: dict) -> dict:
             if sp > mrp + 1e-9:
                 raise POSError(f"Selling price {sp} is above MRP {mrp} - not allowed")
             qty = float(ln["qty"])
-            cost = float(ln.get("cost_price") or 0)
+            # Cost is not entered on the Purchase screen any more. Without it, value the
+            # stock at its selling price so stock value and purchase totals still add up.
+            cost = ln.get("cost_price")
+            cost = sp if cost in (None, "") else float(cost)
             item_id = int(ln["item_id"])
             # Same item + MRP + price + expiry already live? top it up instead of a new batch.
             ex = con.execute(

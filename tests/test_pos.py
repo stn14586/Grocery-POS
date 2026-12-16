@@ -74,7 +74,25 @@ def test_purchase_typing_does_not_redraw_rows(c):
     html = c.get("/purchase").text
     js = html[html.index('$("#lines").oninput'):html.index('$("#lines").onchange')]
     assert "render(" not in js
-    assert 'ROW_ORDER = ["batch_no", "mrp", "sell_price", "cost_price", "expiry", "qty"]' in html
+
+
+def test_purchase_screen_has_no_cost_and_qty_flow(c):
+    # Cost column removed; code > Enter adds the row with Qty 1 and the cursor
+    # in Qty; Enter in Qty goes back to the scan box.
+    html = c.get("/purchase").text
+    assert "Cost (per unit)" not in html and 'data-f="cost_price"' not in html
+    assert "qty: 1, okQty: 1 }" in html
+    assert 'focusBox(i, lines[i].mrp > 0 ? "qty" : "mrp")' in html
+    assert '$("#scan").focus(); return;' in html
+
+
+def test_purchase_without_cost_values_stock_at_selling_price(c):
+    r = c.post("/api/purchases", json={"lines": [{"item_id": 2, "mrp": 60, "sell_price": 58, "qty": 2}]}).json()
+    assert r["total"] == 116
+    b = [x for x in c.get("/api/items/2").json()["batches"] if x["mrp"] == 60][0]
+    assert b["cost_price"] == 58
+    # stock and the batch MRP picker are unaffected
+    assert c.get("/api/scan", params={"code": "8906002082506"}).json()["status"] == "choose"
 
 
 def test_new_mrp_batch_then_fifo(c):

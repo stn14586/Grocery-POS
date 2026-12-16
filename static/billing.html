@@ -258,6 +258,8 @@ $("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value;
 $("#lines").oninput = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i, l = bill[i]; l.qty = parseFloat(e.target.value) || 0;
   $(`[data-amt="${i}"]`).textContent = money(l.qty * l.price); renderTotals(); } };
 $("#lines").onchange = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i; if (!(bill[i].qty > 0)) bill.splice(i, 1); render(); focusScan(); } };
+// Same as Purchase: Enter in a Qty box goes back to the scan box for the next item.
+$("#lines").onkeydown = e => { if (e.key === "Enter" && e.target.dataset.i !== undefined) { e.preventDefault(); e.target.blur(); focusScan(); } };
 $("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { bill.splice(+e.target.dataset.del, 1); render(); focusScan(); } };
 $("#recent").onclick = e => { if (e.target.dataset.rp) { e.preventDefault(); $("#printer").src = `/receipt/${e.target.dataset.rp}?autoprint=1&t=${Date.now()}`; } };
 $$(".paymodes button").forEach(b => b.onclick = () => { setMode(b.dataset.m); focusScan(); });

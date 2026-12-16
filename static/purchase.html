@@ -19,13 +19,13 @@
    <button id="newItem">+ New item</button>
   </div>
   <table style="margin-top:10px">
-   <thead><tr><th>Item</th><th>Batch no</th><th class="n">MRP</th><th class="n">Selling price</th><th class="n">Cost (per unit)</th><th>Expiry</th><th class="n">Qty</th><th class="n">Value</th><th></th></tr></thead>
+   <thead><tr><th>Item</th><th>Batch no</th><th class="n">MRP</th><th class="n">Selling price</th><th>Expiry</th><th class="n">Qty</th><th class="n">Value</th><th></th></tr></thead>
    <tbody id="lines"></tbody>
   </table>
-  <p id="empty" class="muted" style="text-align:center;padding:24px">Scan each item from the supplier's bill. MRP and price fill in from the last batch.</p>
+  <p id="empty" class="muted" style="text-align:center;padding:24px">Scan or type the code and press Enter: the row is added with Qty 1. Change the Qty if needed and press Enter for the next item.</p>
   <div class="row" style="justify-content:space-between;margin-top:12px">
-   <span class="muted">Selling price can be lower than MRP, never higher. A new MRP creates a new batch; old stock keeps its old price.</span>
-   <span>Total cost: <b style="font-size:20px">₹<span id="tot">0.00</span></b> <button id="save" class="primary big" style="margin-left:10px">Save purchase</button></span>
+   <span class="muted">MRP and price fill in from the last batch; click a box to change it. Selling price can be lower than MRP, never higher. A new MRP creates a new batch; old stock keeps its old price.</span>
+   <span>Total value: <b style="font-size:20px">₹<span id="tot">0.00</span></b> <button id="save" class="primary big" style="margin-left:10px">Save purchase</button></span>
   </div>
  </section>
  <section class="panel">
@@ -39,27 +39,44 @@ nav("/purchase");
 let lines = [];
 $("#pdate").value = today();
 
+// Value of goods received, at selling price (cost is not entered on this screen).
+const lineValue = l => (l.qty || 0) * (l.sell_price ?? l.mrp ?? 0);
+const updateTotals = () => $("#tot").textContent = money(lines.reduce((s, l) => s + lineValue(l), 0));
+
 function render() {
   $("#lines").innerHTML = lines.map((l, i) => `<tr>
    <td><b>${esc(l.name)}</b>${l.sold_by_weight ? " <span class='tag'>per kg</span>" : ""}</td>
    <td><input data-i="${i}" data-f="batch_no" value="${esc(l.batch_no || "")}" style="width:90px"></td>
    <td class="n"><input data-i="${i}" data-f="mrp" type="number" step="0.01" value="${l.mrp ?? ""}" style="width:90px;text-align:right"></td>
    <td class="n"><input data-i="${i}" data-f="sell_price" type="number" step="0.01" value="${l.sell_price ?? ""}" style="width:90px;text-align:right"></td>
-   <td class="n"><input data-i="${i}" data-f="cost_price" type="number" step="0.01" value="${l.cost_price ?? ""}" style="width:90px;text-align:right"></td>
    <td><input data-i="${i}" data-f="expiry" type="date" value="${l.expiry || ""}"></td>
    <td class="n"><input data-i="${i}" data-f="qty" type="number" step="any" value="${l.qty ?? ""}" style="width:80px;text-align:right"></td>
-   <td class="n">${money((l.qty || 0) * (l.cost_price || 0))}</td>
+   <td class="n">${money(lineValue(l))}</td>
    <td><button class="danger" data-del="${i}">✕</button></td></tr>`).join("");
   $("#empty").style.display = lines.length ? "none" : "";
-  $("#tot").textContent = money(lines.reduce((s, l) => s + (l.qty || 0) * (l.cost_price || 0), 0));
+  updateTotals();
 }
 
+function focusBox(i, f) {
+  const el = $(`#lines input[data-i="${i}"][data-f="${f}"]`);
+  if (el) { el.focus(); if (el.type !== "date") el.select(); }
+}
+
+// Code > Enter: add the row with Qty 1 and put the cursor in Qty.
+// Scanning the same item again adds 1 to its row instead of a new row.
 async function addItem(id) {
   const d = await api(`/api/items/${id}`);
-  const last = d.batches[0] || {};
-  lines.push({ item_id: d.id, name: d.name, sold_by_weight: d.sold_by_weight, mrp: last.mrp, sell_price: last.sell_price, cost_price: last.cost_price, qty: "" });
+  let i = lines.map(l => l.item_id).lastIndexOf(d.id);
+  if (i >= 0) lines[i].qty = lines[i].okQty = (+lines[i].okQty || 0) + 1;
+  else {
+    const last = d.batches[0] || {};
+    lines.push({ item_id: d.id, name: d.name, sold_by_weight: d.sold_by_weight,
+                 mrp: last.mrp ?? null, sell_price: last.sell_price ?? null, qty: 1, okQty: 1 });
+    i = lines.length - 1;
+  }
   render();
-  const qi = $$(`#lines input[data-f="qty"]`).pop(); qi && qi.focus();
+  // A brand-new item has no MRP yet: ask for MRP first, Enter then goes to Qty.
+  focusBox(i, lines[i].mrp > 0 ? "qty" : "mrp");
 }
 
 async function lookup(v) {
@@ -85,26 +102,38 @@ async function lookup(v) {
 $("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; lookup(v); } };
 $("#newItem").onclick = () => itemForm({}, it => addItem(it.id));
 // Typing in a row box must never redraw the table: a redraw throws the cursor
-// out of the box after one digit. Update the numbers in place instead, and
-// move to the next box only when Enter is pressed.
-const NUM_FIELDS = ["mrp", "sell_price", "cost_price", "qty"];
-const ROW_ORDER = ["batch_no", "mrp", "sell_price", "cost_price", "expiry", "qty"];
-const updateTotals = () => $("#tot").textContent = money(lines.reduce((s, l) => s + (l.qty || 0) * (l.cost_price || 0), 0));
+// out of the box after one digit. Update the numbers in place instead.
+const NUM_FIELDS = ["mrp", "sell_price", "qty"];
 $("#lines").oninput = e => { const i = e.target.dataset.i; if (i === undefined) return; const f = e.target.dataset.f;
   lines[i][f] = NUM_FIELDS.includes(f) ? (e.target.value === "" ? null : parseFloat(e.target.value)) : e.target.value;
-  const tr = e.target.closest("tr"); tr.cells[7].textContent = money((lines[i].qty || 0) * (lines[i].cost_price || 0));
+  const tr = e.target.closest("tr"); tr.cells[6].textContent = money(lineValue(lines[i]));
   updateTotals(); };
 // Selling price can never be above MRP: fix it once the MRP is finished (Enter or leaving the box).
-$("#lines").onchange = e => { const i = e.target.dataset.i; if (i === undefined || e.target.dataset.f !== "mrp") return;
+function fixSellPrice(i) {
   const l = lines[i];
   if (l.mrp != null && (l.sell_price == null || l.sell_price > l.mrp)) {
-    l.sell_price = l.mrp; const sp = $(`#lines input[data-i="${i}"][data-f="sell_price"]`); if (sp) sp.value = l.mrp; } };
+    l.sell_price = l.mrp; const sp = $(`#lines input[data-i="${i}"][data-f="sell_price"]`); if (sp) sp.value = l.mrp; }
+}
+// okQty = the last Qty that was finished, so a barcode scanned into the Qty box can be undone.
+$("#lines").onchange = e => { const i = e.target.dataset.i; if (i === undefined) return;
+  if (e.target.dataset.f === "mrp") fixSellPrice(+i);
+  if (e.target.dataset.f === "qty" && !/^\d{7,14}$/.test(e.target.value.trim())) lines[i].okQty = lines[i].qty; };
+// Enter path: Qty > Enter goes back to the scan box for the next item.
+// Enter in any other box of the row (MRP, price, batch, expiry) goes to that row's Qty.
 $("#lines").onkeydown = e => { if (e.key !== "Enter" || e.target.dataset.i === undefined) return; e.preventDefault();
-  const i = e.target.dataset.i, f = e.target.dataset.f;
-  if (f === "qty") { render(); $("#scan").focus(); return; }
-  const next = $(`#lines input[data-i="${i}"][data-f="${ROW_ORDER[ROW_ORDER.indexOf(f) + 1]}"]`);
-  if (next) { next.focus(); next.select && next.type !== "date" && next.select(); } };
-$("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { lines.splice(+e.target.dataset.del, 1); render(); } };
+  const i = +e.target.dataset.i, f = e.target.dataset.f, l = lines[i];
+  if (f === "qty") {
+    const v = e.target.value.trim();
+    if (/^\d{7,14}$/.test(v)) {  // the scanner fired into Qty: keep the old Qty and add the scanned item
+      l.qty = l.okQty ?? 1; render(); return lookup(v);
+    }
+    if (!(l.mrp > 0)) { toast(`${l.name}: enter the MRP`, true); return focusBox(i, "mrp"); }
+    if (!(l.qty > 0)) { toast(`${l.name}: enter a quantity`, true); return focusBox(i, "qty"); }
+    l.okQty = l.qty; render(); $("#scan").focus(); return;
+  }
+  if (f === "mrp") { if (!(l.mrp > 0)) return toast("Enter the MRP printed on the pack", true); fixSellPrice(i); }
+  focusBox(i, "qty"); };
+$("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { lines.splice(+e.target.dataset.del, 1); render(); $("#scan").focus(); } };
 $("#save").onclick = async () => {
   const bad = lines.find(l => !(l.mrp > 0) || !(l.qty > 0));
   if (!lines.length) return toast("Nothing to save", true);

@@ -58,7 +58,7 @@
 | # | Requirement | Status |
 |---|---|---|
 | G1 | Supplier, invoice no, date | ✅ |
-| G2 | Scan item → MRP/price/cost pre-filled from last batch | ✅ |
+| G2 | Code → Enter adds the row with Qty 1 (cursor in Qty); Enter again → next item. MRP/price pre-filled from last batch; no cost entry (stock valued at selling price) | ✅ |
 | G3 | Batch no, expiry, qty per line; new MRP creates new batch, same MRP tops up | ✅ |
 | G4 | Create new item from the purchase screen | ✅ |
 
