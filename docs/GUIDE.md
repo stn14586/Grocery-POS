@@ -35,6 +35,31 @@ python run.py --demo
 Browser opens at http://localhost:8765. Data goes to `%LOCALAPPDATA%\GroceryPOS`.
 Use `set POS_DATA_DIR=C:\pos-test` to keep test data separate.
 
+## 2a. Quick updates on the shop PC (no installer)
+The shop PC keeps a git checkout at `D:\VSVBILL\Grocery-POS` and runs the app straight from it.
+It uses the same database as the installed app (`%LOCALAPPDATA%\GroceryPOS\pos.db`).
+
+```
+ change made (Claude in the cloud, or Claude on this PC)
+        │  tests pass, git push to main
+        ▼
+ GitHub repo (main)
+        │  double-click "Grocery POS - Update & Run" on the shop PC
+        ▼
+ git pull → database backup → app restarts with the new code
+```
+
+- **Update-And-Run.bat**: gets the latest `main` from GitHub, backs up the database to
+  `%LOCALAPPDATA%\GroceryPOS\backups\pos-before-local-<date>.db`, stops the installed copy,
+  and starts the app from source. Keep the black window open; closing it stops the app.
+- **Run-Local.bat**: the same without getting new code (to test local edits).
+- First run makes `.venv` and installs the packages (needs internet once).
+- Needs Python 3.12 (per-user, `%LOCALAPPDATA%\Programs\Python\Python312`) and Git.
+- To go back to the installed version: close the black window and open the normal
+  Grocery POS shortcut. To undo a bad change, restore the newest `pos-before-local-*.db`.
+
+GitHub releases (section 3) are still the way to install on another PC or ship a tested version.
+
 ## 3. Make an installer
 - **Any time:** GitHub → Actions → **Build** → **Run workflow**. When it finishes, download
   `GroceryPOS-Setup-…` from the run's **Artifacts** section.
