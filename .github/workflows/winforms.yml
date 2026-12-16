@@ -1,0 +1,19 @@
+﻿name: winforms
+on:
+  push:
+    paths: ['winforms/**', '.github/workflows/winforms.yml']
+  pull_request:
+    paths: ['winforms/**', '.github/workflows/winforms.yml']
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: winforms
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build GroceryPOS.slnx -c Release
+      - run: dotnet test GroceryPOS.slnx -c Release --no-build

@@ -1,0 +1,98 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS items (
+    id             INTEGER PRIMARY KEY,
+    name           TEXT NOT NULL,
+    brand          TEXT,
+    net_qty        REAL,              -- e.g. 500
+    unit           TEXT DEFAULT 'g',  -- g, kg, ml, l, pc
+    hsn            TEXT,
+    gst_rate       REAL DEFAULT 5,    -- percent, prices are GST-inclusive
+    plu            TEXT UNIQUE,       -- short code for loose / no-barcode items
+    sold_by_weight INTEGER DEFAULT 0, -- 1 = price is per kg
+    reorder_level  REAL DEFAULT 0,
+    active         INTEGER DEFAULT 1
+);
+
+-- One item can have many barcodes (single pack, multipack, old/new artwork).
+CREATE TABLE IF NOT EXISTS barcodes (
+    barcode   TEXT PRIMARY KEY,      -- TEXT: keeps leading zeros
+    item_id   INTEGER NOT NULL REFERENCES items(id),
+    pack_qty  REAL NOT NULL DEFAULT 1  -- 4 = this code is a 4-pack of the item
+);
+
+-- Price lives on the batch. Same barcode can have several live batches
+-- (old stock at Rs 91, new stock at Rs 95) until the old one sells out.
+CREATE TABLE IF NOT EXISTS batches (
+    id          INTEGER PRIMARY KEY,
+    item_id     INTEGER NOT NULL REFERENCES items(id),
+    batch_no    TEXT,
+    mrp         REAL NOT NULL,
+    sell_price  REAL NOT NULL,       -- must be <= MRP
+    cost_price  REAL DEFAULT 0,
+    expiry      TEXT,                -- YYYY-MM-DD, nullable
+    qty         REAL NOT NULL DEFAULT 0,  -- in item units (packs, or kg if by weight)
+    received_on TEXT NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_batches_item ON batches(item_id, active);
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id     INTEGER PRIMARY KEY,
+    name   TEXT NOT NULL UNIQUE,
+    gstin  TEXT,
+    phone  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+    id          INTEGER PRIMARY KEY,
+    supplier_id INTEGER REFERENCES suppliers(id),
+    invoice_no  TEXT,
+    pdate       TEXT NOT NULL,
+    total       REAL NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS purchase_lines (
+    id          INTEGER PRIMARY KEY,
+    purchase_id INTEGER NOT NULL REFERENCES purchases(id),
+    batch_id    INTEGER NOT NULL REFERENCES batches(id),
+    qty         REAL NOT NULL,
+    cost_price  REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sales (
+    id           INTEGER PRIMARY KEY,
+    bill_no      TEXT NOT NULL UNIQUE,
+    ts           TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    item_count   INTEGER NOT NULL,
+    gross        REAL NOT NULL,       -- sum of line totals
+    discount     REAL NOT NULL DEFAULT 0,
+    round_off    REAL NOT NULL DEFAULT 0,
+    total        REAL NOT NULL,       -- amount payable
+    payment_mode TEXT NOT NULL DEFAULT 'CASH',  -- CASH / UPI / CARD
+    tendered     REAL,
+    customer     TEXT,
+    cancelled    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_sales_ts ON sales(ts);
+
+CREATE TABLE IF NOT EXISTS sale_lines (
+    id        INTEGER PRIMARY KEY,
+    sale_id   INTEGER NOT NULL REFERENCES sales(id),
+    item_id   INTEGER NOT NULL REFERENCES items(id),
+    batch_id  INTEGER REFERENCES batches(id),
+    name      TEXT NOT NULL,
+    qty       REAL NOT NULL,
+    stock_qty REAL NOT NULL,          -- qty taken from batch (qty x pack_qty)
+    mrp       REAL NOT NULL,
+    price     REAL NOT NULL,
+    gst_rate  REAL NOT NULL,
+    hsn       TEXT,
+    line_total REAL NOT NULL
+);

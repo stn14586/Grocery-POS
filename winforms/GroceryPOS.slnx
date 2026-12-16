@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GroceryPOS.App/GroceryPOS.App.csproj" />
+    <Project Path="src/GroceryPOS.Core/GroceryPOS.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GroceryPOS.Tests/GroceryPOS.Tests.csproj" />
+  </Folder>
+</Solution>
