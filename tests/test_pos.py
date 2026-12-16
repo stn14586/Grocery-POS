@@ -116,6 +116,9 @@ def test_billing_item_table(c):
     for col in ["S.No", "Item name", "Unit", "MRP", "Rate", "Qty", "Disc", "GST %", "Amount"]:
         assert col in html
     assert "Net amount" in html
+    # code > Enter > Qty 1 with the cursor in Qty > Enter > next item
+    assert "q.focus(); q.select();" in html
+    assert 'e.target.blur(); focusScan();' in html
     r = c.get("/api/scan", params={"code": "8906002082506"}).json()
     line = r.get("line") or r["item"]  # single batch, or MRP picker when batches differ
     assert {"unit", "net_qty", "gst_rate"} <= line.keys()

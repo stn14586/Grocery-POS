@@ -33,7 +33,7 @@
    </table>
    <div class="small muted" style="margin-top:8px">
     <span class="kbd">F2</span> search · <span class="kbd">F4</span> cash received · <span class="kbd">F8</span> save &amp; print ·
-    <span class="kbd">Ctrl</span>+<span class="kbd">Del</span> clear bill · click a qty to change it
+    <span class="kbd">Ctrl</span>+<span class="kbd">Del</span> clear bill · after a scan the cursor is in Qty: change it, then Enter for the next item
    </div>
   </section>
 
@@ -129,7 +129,13 @@ function addLine(line) {
     l.pack_qty === line.pack_qty && l.price === line.price && !l.sold_by_weight);
   if (same >= 0) { bill[same].qty += line.qty; sel = same; }
   else { bill.push(line); sel = bill.length - 1; }
+  bill[sel].okQty = bill[sel].qty;
   render();
+  // Code > Enter > Qty 1 with the cursor in Qty; change it if needed, Enter goes back to the scan box.
+  // Weighed items already had their weight entered, so they go straight back to the scan box.
+  if (bill[sel].sold_by_weight) return focusScan();
+  const i = sel;
+  setTimeout(() => { const q = $(`#lines input.q[data-i="${i}"]`); if (q && !$("#modal.show")) { q.focus(); q.select(); } }, 40);
 }
 
 async function askWeight(line) {
@@ -141,7 +147,7 @@ async function askWeight(line) {
   const ok = () => {
     let v = w.value.trim().toLowerCase(), kg = v.endsWith("g") && !v.endsWith("kg") ? parseFloat(v) / 1000 : parseFloat(v);
     if (!(kg > 0)) return toast("Enter a weight", true);
-    closeModal(); addLine({ ...line, qty: Math.round(kg * 1000) / 1000 }); focusScan();
+    closeModal(); addLine({ ...line, qty: Math.round(kg * 1000) / 1000 });
   };
   $("#wok", m).onclick = ok; w.onkeydown = e => { if (e.key === "Enter") ok(); };
 }
@@ -154,7 +160,7 @@ function chooseOption(res, qty) {
   const pick = i => {
     const o = res.options[i]; closeModal();
     if (res.item.sold_by_weight && res.item.qty === 1) return askWeight({ ...res.item, batch_id: o.batch_id, mrp: o.mrp, price: o.price });
-    addLine({ ...res.item, qty: qty * (res.item.qty || 1), batch_id: o.batch_id, mrp: o.mrp, price: o.price }); focusScan();
+    addLine({ ...res.item, qty: qty * (res.item.qty || 1), batch_id: o.batch_id, mrp: o.mrp, price: o.price });
   };
   $$(".opt", m).forEach(b => b.onclick = () => pick(+b.dataset.o));
   m._key = e => { const n = parseInt(e.key); if (n >= 1 && n <= res.options.length) { e.preventDefault(); pick(n - 1); } };
@@ -257,7 +263,13 @@ function focusScan() { setTimeout(() => { if (!$("#modal.show")) $("#scan").focu
 $("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; doScan(v); } };
 $("#lines").oninput = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i, l = bill[i]; l.qty = parseFloat(e.target.value) || 0;
   $(`[data-amt="${i}"]`).textContent = money(l.qty * l.price); renderTotals(); } };
-$("#lines").onchange = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i; if (!(bill[i].qty > 0)) bill.splice(i, 1); render(); focusScan(); } };
+$("#lines").onchange = e => { if (e.target.dataset.i !== undefined) { const i = +e.target.dataset.i; if (!(bill[i].qty > 0)) bill.splice(i, 1); else bill[i].okQty = bill[i].qty; render(); focusScan(); } };
+// Enter in a Qty box goes back to the scan box for the next item. If the scanner fired
+// while the cursor was still in Qty, keep the old Qty and add the scanned item instead.
+$("#lines").onkeydown = e => { if (e.key !== "Enter" || e.target.dataset.i === undefined) return; e.preventDefault();
+  const i = +e.target.dataset.i, v = e.target.value.trim();
+  if (/^\d{7,14}$/.test(v)) { bill[i].qty = bill[i].okQty ?? 1; render(); return doScan(v); }
+  e.target.blur(); focusScan(); };
 $("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { bill.splice(+e.target.dataset.del, 1); render(); focusScan(); } };
 $("#recent").onclick = e => { if (e.target.dataset.rp) { e.preventDefault(); $("#printer").src = `/receipt/${e.target.dataset.rp}?autoprint=1&t=${Date.now()}`; } };
 $$(".paymodes button").forEach(b => b.onclick = () => { setMode(b.dataset.m); focusScan(); });
