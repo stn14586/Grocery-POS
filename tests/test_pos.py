@@ -68,6 +68,15 @@ def test_sale_reduces_stock_and_receipt(c):
     assert c.get("/api/items/2").json()["stock"] == before
 
 
+def test_purchase_typing_does_not_redraw_rows(c):
+    # Redrawing the rows while typing threw the cursor out of the MRP box after
+    # one digit. Typing must only update values; Enter moves to the next box.
+    html = c.get("/purchase").text
+    js = html[html.index('$("#lines").oninput'):html.index('$("#lines").onchange')]
+    assert "render(" not in js
+    assert 'ROW_ORDER = ["batch_no", "mrp", "sell_price", "cost_price", "expiry", "qty"]' in html
+
+
 def test_new_mrp_batch_then_fifo(c):
     # New stock of Sakthi ragi at a higher MRP -> both prices live -> picker
     c.post("/api/purchases", json={"supplier": "X", "lines": [{"item_id": 2, "mrp": 55, "sell_price": 55, "qty": 10}]})

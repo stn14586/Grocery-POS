@@ -84,11 +84,26 @@ async function lookup(v) {
 
 $("#scan").onkeydown = e => { if (e.key === "Enter") { const v = e.target.value; e.target.value = ""; lookup(v); } };
 $("#newItem").onclick = () => itemForm({}, it => addItem(it.id));
+// Typing in a row box must never redraw the table: a redraw throws the cursor
+// out of the box after one digit. Update the numbers in place instead, and
+// move to the next box only when Enter is pressed.
+const NUM_FIELDS = ["mrp", "sell_price", "cost_price", "qty"];
+const ROW_ORDER = ["batch_no", "mrp", "sell_price", "cost_price", "expiry", "qty"];
+const updateTotals = () => $("#tot").textContent = money(lines.reduce((s, l) => s + (l.qty || 0) * (l.cost_price || 0), 0));
 $("#lines").oninput = e => { const i = e.target.dataset.i; if (i === undefined) return; const f = e.target.dataset.f;
-  lines[i][f] = ["mrp", "sell_price", "cost_price", "qty"].includes(f) ? (e.target.value === "" ? null : parseFloat(e.target.value)) : e.target.value;
-  if (f === "mrp" && (lines[i].sell_price == null || lines[i].sell_price > lines[i].mrp)) { lines[i].sell_price = lines[i].mrp; render(); }
-  $("#tot").textContent = money(lines.reduce((s, l) => s + (l.qty || 0) * (l.cost_price || 0), 0)); };
-$("#lines").onkeydown = e => { if (e.key === "Enter" && e.target.dataset.f === "qty") { render(); $("#scan").focus(); } };
+  lines[i][f] = NUM_FIELDS.includes(f) ? (e.target.value === "" ? null : parseFloat(e.target.value)) : e.target.value;
+  const tr = e.target.closest("tr"); tr.cells[7].textContent = money((lines[i].qty || 0) * (lines[i].cost_price || 0));
+  updateTotals(); };
+// Selling price can never be above MRP: fix it once the MRP is finished (Enter or leaving the box).
+$("#lines").onchange = e => { const i = e.target.dataset.i; if (i === undefined || e.target.dataset.f !== "mrp") return;
+  const l = lines[i];
+  if (l.mrp != null && (l.sell_price == null || l.sell_price > l.mrp)) {
+    l.sell_price = l.mrp; const sp = $(`#lines input[data-i="${i}"][data-f="sell_price"]`); if (sp) sp.value = l.mrp; } };
+$("#lines").onkeydown = e => { if (e.key !== "Enter" || e.target.dataset.i === undefined) return; e.preventDefault();
+  const i = e.target.dataset.i, f = e.target.dataset.f;
+  if (f === "qty") { render(); $("#scan").focus(); return; }
+  const next = $(`#lines input[data-i="${i}"][data-f="${ROW_ORDER[ROW_ORDER.indexOf(f) + 1]}"]`);
+  if (next) { next.focus(); next.select && next.type !== "date" && next.select(); } };
 $("#lines").onclick = e => { if (e.target.dataset.del !== undefined) { lines.splice(+e.target.dataset.del, 1); render(); } };
 $("#save").onclick = async () => {
   const bad = lines.find(l => !(l.mrp > 0) || !(l.qty > 0));
