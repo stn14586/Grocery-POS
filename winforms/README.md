@@ -23,9 +23,10 @@ Purchase entry, Credit bills and Expenses, with the grocery rules kept:
 | Credit bills (F11) | **Done 17-12-2026**: who owes, account with running balance, cash / UPI payments, write-off (owner PIN), mobile, WhatsApp reminder text |
 | Items & stock (F5) | **Done 17-12-2026**: find, item details, barcodes, price / stock corrections (logged, owner PIN), low stock, hide items |
 | Settings (F12) | **Done 17-12-2026**: shop details, printer + test print, paper width, print on save, stock rules, owner PIN, backup copy |
-| Expenses (F3) | next |
+| Expenses (F3) | **Done 17-12-2026**: heads that narrow as you type, cash / UPI, one line per head, change / delete (owner PIN after 10 minutes, logged), earlier days, the day's drawer cash |
+| Reports, owner phone view | not yet (the web app had them) |
 
-Until it is built, F3 says it is coming. The web app is no longer installed (17-12-2026); reports and the owner's phone view have no screen here yet.
+The web app is no longer installed (17-12-2026); reports and the owner's phone view have no screen here yet.
 
 ## Billing keys (vvmbill's flow)
 
@@ -112,9 +113,23 @@ print on save, Test print (the last bill as DUPLICATE); expiry warning days, bil
 new owner PIN (typed twice). "Backup copy of the data" saves a full copy of pos.db anywhere (a USB stick),
 safe while billing goes on.
 
+## Expenses keys (F3 in billing; a window of its own)
+
+| Key | Does |
+|---|---|
+| For, Enter | type any part of the name: the list narrows, Enter takes the top one. A new name becomes a new head |
+| Amount, Enter > Note, Enter | saves (today). F1 cash = out of the drawer, F2 UPI |
+| F4 / double-click a line | change an entry (a head with more entries asks which); Esc cancels the change |
+| Del | delete an entry |
+| Day ◀ ▶ Today | look at an earlier day |
+
+Changing or deleting is free for 10 minutes after saving; later it asks the owner PIN. The entry as it
+was is kept in `expense_log`. The bottom line is the day's drawer: cash part of bills (cancelled bills
+left out) + cash from credit customers - cash purchases - cash expenses, plus the opening cash.
+
 ## What the WinForms app adds to pos.db
 
-Only new tables (`customers`, `sale_payments`, `sale_log`, `purchase_info`, `customer_payments`, `batch_changes`) and two settings, so the web app
+Only new tables (`customers`, `sale_payments`, `sale_log`, `purchase_info`, `customer_payments`, `batch_changes`, `expense_heads`, `expenses`, `expense_log`) and two settings, so the web app
 keeps working on the same file. Split payments are one `sale_payments` row per mode;
 `sales.payment_mode` says CASH / UPI / CARD / CREDIT, or SPLIT. Bills made by the web app
 have no `sale_payments` rows and are read from `sales.payment_mode`. Bill numbers stay the

@@ -125,7 +125,7 @@ sealed class BillingForm : Form
         KeyRow(("F2  Bills: reprint / edit / cancel", Ui.BrandDark, ShowBills));
         KeyRow(("F7  Print last", Ui.BrandDark, PrintLast), ("F9  Discount", Ui.BrandDark, AskDiscount));
         KeyRow(("F10 Purchase", Ui.BrandDark, ShowPurchase), ("F11 Credit", Ui.BrandDark, ShowCredit), ("F5 Items", Ui.BrandDark, ShowItems));
-        KeyRow(("F3 Expenses", Ui.Muted, () => Coming("Expenses")), ("F12 Settings", Ui.Muted, ShowSettings), ("Keys", Ui.Muted, ShowKeys));
+        KeyRow(("F3 Expenses", Ui.BrandDark, ShowExpenses), ("F12 Settings", Ui.Muted, ShowSettings), ("Keys", Ui.Muted, ShowKeys));
 
         // the last bills under the keys (click = view)
         var head = Ui.Label("LAST BILLS  (click to open)", 10, FontStyle.Bold, Color.White);
@@ -241,7 +241,7 @@ sealed class BillingForm : Form
         {
             case Keys.F1: NextSlot(); return true;
             case Keys.F2: ShowBills(); return true;
-            case Keys.F3: Coming("Expenses"); return true;
+            case Keys.F3: ShowExpenses(); return true;
             case Keys.F7: PrintLast(); return true;
             case Keys.F9: AskDiscount(); return true;
             case Keys.F10: ShowPurchase(); return true;
@@ -758,11 +758,11 @@ sealed class BillingForm : Form
         LoadSettings(); RefreshAll(); GoNewRow();
     }
 
-    void Coming(string what)
+    /// <summary>F3: expenses and the day's drawer, in a window of its own.</summary>
+    void ShowExpenses()
     {
         if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
-        MessageBox.Show(this, $"{what} is the next screen being built - not in this version yet.", "Coming next");
-        GoNewRow();
+        Ui.ShowFree("expenses", new ExpenseForm());
     }
 
     void ShowKeys()
@@ -780,6 +780,7 @@ sealed class BillingForm : Form
             F9                discount (% and/or Rs)
             F5                items & stock: details, barcodes, price / stock corrections
             F10 / F11         purchase (goods received) / credit bills and payments
+            F3                expenses (F1 cash / F2 UPI) and the day's drawer
             F12               settings (owner PIN)
             Esc               close the list / drop what is typed / clear the bill
             Payment: ↑↓ or F1 cash, F2 UPI, F5 card, F3 credit, F4 customer, Enter = save

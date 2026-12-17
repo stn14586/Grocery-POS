@@ -253,6 +253,33 @@ static class Check
         Pump();
         Shot(st, Path.Combine(folder, "settings.png"));
         st.Close();
+
+        // ---------------------------------------------------------------- expenses (F3)
+        ExpenseForm.Quiet = true;
+        var ex = new ExpenseForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        ex.Show(); Pump();
+        ex.AddForTest("Tea & snacks", "60", "milk", false); Pump();
+        ex.AddForTest("Tea & snacks", "40", "vada", false); Pump();
+        ex.AddForTest("Diwali lights", "500", "", true); Pump();
+        Expect("two tea entries on one line, a new head by UPI", ex.Snapshot().Contains("Tea & snacks: milk 60 + vada 40") && ex.Snapshot().Contains("Diwali lights: 500 (UPI)"), ex.Snapshot());
+        Expect("drawer: 767 cash sales + 250 collected - 100 cash expenses = 917", ex.Snapshot().Contains("cash sales 767.00") && ex.Snapshot().Contains("=  Rs 917.00"), ex.Snapshot());
+        Prompt.AutoAnswers.Clear(); Prompt.Asked = 0;
+        ex.PickLineForTest("Tea & snacks"); Picker.AutoAnswer = 1;          // the vada entry
+        ex.EditForTest("45"); Pump();
+        Expect("a fresh entry changes without the PIN", ex.Snapshot().Contains("milk 60 + vada 45") && Prompt.Asked == 0, ex.Snapshot());
+        using (var con = Db.Connect())
+            Db.Run(con, "UPDATE expenses SET ts=$t WHERE note='milk'", ("$t", DateTime.Now.AddMinutes(-20).ToString("yyyy-MM-dd HH:mm:ss")));
+        ex.ReloadForTest(); Pump();
+        ex.PickLineForTest("Tea & snacks"); Picker.AutoAnswer = 0;          // the milk entry, now 20 minutes old
+        Prompt.AutoAnswers.Enqueue("5678");
+        ex.DeleteForTest(); Pump();
+        Expect("an older entry needs the owner PIN to delete; drawer back up to 972", Prompt.Asked == 1 && ex.Snapshot().Contains("Tea & snacks: vada 45")
+               && ex.Snapshot().Contains("=  Rs 972.00"), ex.Snapshot());
+        using (var con = Db.Connect())
+            Expect("edit and delete kept in the log", Convert.ToInt64(Db.Scalar(con, "SELECT COUNT(*) FROM expense_log")) == 2, "checked");
+        Pump();
+        Shot(ex, Path.Combine(folder, "expenses.png"));
+        ex.Close();
         auto.Stop();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));

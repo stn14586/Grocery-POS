@@ -161,3 +161,31 @@ CREATE TABLE IF NOT EXISTS batch_changes (
     note      TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_batch_changes_batch ON batch_changes(batch_id);
+
+-- Shop expenses (vvmbill's F3). A head is what it was for (Tea & snacks, Electricity ...).
+CREATE TABLE IF NOT EXISTS expense_heads (
+    id     INTEGER PRIMARY KEY,
+    name   TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_expense_heads_name ON expense_heads(name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS expenses (
+    id       INTEGER PRIMARY KEY,
+    ts       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    head_id  INTEGER NOT NULL REFERENCES expense_heads(id),
+    amount   REAL NOT NULL,
+    mode     TEXT NOT NULL,                  -- CASH (out of the drawer) / UPI
+    note     TEXT,
+    deleted  INTEGER NOT NULL DEFAULT 0      -- 1 = deleted; the row stays for the log
+);
+CREATE INDEX IF NOT EXISTS ix_expenses_ts ON expenses(ts);
+
+-- The expense as it was before each change or delete.
+CREATE TABLE IF NOT EXISTS expense_log (
+    id         INTEGER PRIMARY KEY,
+    expense_id INTEGER NOT NULL REFERENCES expenses(id),
+    ts         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    action     TEXT NOT NULL,                -- EDIT / DELETE
+    before     TEXT NOT NULL
+);
