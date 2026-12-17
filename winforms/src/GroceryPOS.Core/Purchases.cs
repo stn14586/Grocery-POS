@@ -174,10 +174,10 @@ public static class Purchases
 }
 
 /// <summary>New items from the purchase screen (save_item / add_barcode in app/services.py).</summary>
-public static class Items
+public static partial class Items
 {
     public sealed record NewItem(string Name, string? Brand, double? NetQty, string Unit, string? Hsn, double GstRate,
-                                 string? Plu, bool SoldByWeight, string? Barcode, double PackQty = 1);
+                                 string? Plu, bool SoldByWeight, string? Barcode, double PackQty = 1, double ReorderLevel = 0);
 
     public static long Create(SqliteConnection con, NewItem n)
     {
@@ -194,9 +194,9 @@ public static class Items
         {
             var id = Db.Insert(con, """
                 INSERT INTO items(name, brand, net_qty, unit, hsn, gst_rate, plu, sold_by_weight, reorder_level)
-                VALUES ($n,$b,$q,$u,$h,$g,$p,$w,0)
+                VALUES ($n,$b,$q,$u,$h,$g,$p,$w,$r)
                 """, ("$n", n.Name.Trim()), ("$b", string.IsNullOrWhiteSpace(n.Brand) ? null : n.Brand.Trim()), ("$q", n.NetQty),
-                ("$u", n.Unit), ("$h", string.IsNullOrWhiteSpace(n.Hsn) ? null : n.Hsn.Trim()), ("$g", n.GstRate), ("$p", plu), ("$w", n.SoldByWeight ? 1 : 0));
+                ("$u", n.Unit), ("$h", string.IsNullOrWhiteSpace(n.Hsn) ? null : n.Hsn.Trim()), ("$g", n.GstRate), ("$p", plu), ("$w", n.SoldByWeight ? 1 : 0), ("$r", Math.Max(0, n.ReorderLevel)));
             if (code.Length > 0)
                 Db.Run(con, "INSERT INTO barcodes(barcode, item_id, pack_qty) VALUES ($c,$i,$p)", ("$c", code), ("$i", id), ("$p", n.PackQty > 0 ? n.PackQty : 1));
             Db.Exec(con, "COMMIT");

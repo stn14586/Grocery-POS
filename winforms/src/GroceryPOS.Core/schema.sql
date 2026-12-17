@@ -136,3 +136,28 @@ CREATE TABLE IF NOT EXISTS purchase_info (
     pay_mode    TEXT NOT NULL,                 -- CREDIT / CASH / UPI
     note        TEXT
 );
+
+-- Money a credit customer pays back (vvmbill's customer collection). less = written off (owner PIN).
+-- What a customer owes = CREDIT parts of their bills (not cancelled) - amount - less.
+CREATE TABLE IF NOT EXISTS customer_payments (
+    id          INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers(id),
+    ts          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    mode        TEXT NOT NULL,                 -- CASH (into the drawer) / UPI
+    amount      REAL NOT NULL DEFAULT 0,
+    less        REAL NOT NULL DEFAULT 0,
+    note        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_customer_payments_cust ON customer_payments(customer_id);
+
+-- Every price or stock correction made in Items & stock (MRP, selling price, qty, expiry, live).
+CREATE TABLE IF NOT EXISTS batch_changes (
+    id        INTEGER PRIMARY KEY,
+    batch_id  INTEGER NOT NULL REFERENCES batches(id),
+    ts        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    field     TEXT NOT NULL,                 -- mrp / sell_price / qty / expiry / active
+    old_value TEXT,
+    new_value TEXT,
+    note      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_batch_changes_batch ON batch_changes(batch_id);

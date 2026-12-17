@@ -20,10 +20,12 @@ Purchase entry, Credit bills and Expenses, with the grocery rules kept:
 |---|---|
 | Billing (opens at start) | **Done 16-12-2026**: grid flow, 3 bills, MRP picker, payment, F2 bills, print |
 | Purchase entry (F10) | **Done 16-12-2026**: grid entry, last prices filled, new item box, expiry, paid by, F2 past purchases |
-| Credit bills (F11) | next - billing already records credit and customers |
+| Credit bills (F11) | **Done 17-12-2026**: who owes, account with running balance, cash / UPI payments, write-off (owner PIN), mobile, WhatsApp reminder text |
+| Items & stock (F5) | **Done 17-12-2026**: find, item details, barcodes, price / stock corrections (logged, owner PIN), low stock, hide items |
+| Settings (F12) | **Done 17-12-2026**: shop details, printer + test print, paper width, print on save, stock rules, owner PIN, backup copy |
 | Expenses (F3) | next |
 
-Until those are built, F3 / F11 say "use the web app".
+Until it is built, F3 says it is coming. The web app is no longer installed (17-12-2026); reports and the owner's phone view have no screen here yet.
 
 ## Billing keys (vvmbill's flow)
 
@@ -70,9 +72,49 @@ Same item, MRP, selling price, expiry and batch no as a live batch: that batch i
 becomes the new one), as the web app does. Anything different is a new batch. Not yet: supplier
 payments / what we owe, purchase returns, editing a saved purchase.
 
+## Credit bills keys (F11 in billing; a window of its own)
+
+Credit is given in the payment window (F3 credit, F4 customer; a split can put part on credit).
+
+| Key | Does |
+|---|---|
+| Find | name or mobile; ↓ into the list. "Only those who owe" hides settled customers |
+| Enter on a customer | to Amount paid |
+| F1 / F2 | paid by cash (goes INTO the drawer) / UPI (QR for the amount when `upi_id` is set) |
+| Less | written off; asks the owner PIN. Not more than they owe |
+| Enter | save the payment (asks to confirm) |
+| Enter / double-click on a credit bill | shows the bill |
+| F4 | mobile number (10 digits) |
+| F6 | copies a reminder of what they owe, to paste in WhatsApp |
+| Esc | close |
+
+Owed = the credit part of their bills (cancelled bills drop out) - payments - write-offs.
+A cancelled bill after a payment can leave a customer paid in advance (shown green).
+
+## Items & stock keys (F5 in billing; a window of its own)
+
+| Key | Does |
+|---|---|
+| Find | words of the name / brand, or a barcode / PLU; ↓ into the list, Enter to the details |
+| F8 | save the item's details: name, brand, pack size, GST, HSN, PLU, loose, reorder level, Sold (untick = hidden from billing) |
+| Barcodes | scan into the box, pack of N, Add (check digit checked, never another item's code); Del removes the picked one |
+| Batches grid | type over MRP, Sell, Qty, Expiry, Live; never above MRP |
+| F9 | save batch changes: asks a reason (needed for a stock correction); each change is logged (Change history) |
+| F4 | new item (its price and stock come in through Purchase) |
+
+Changes need the owner PIN once per window. "Bills at" is the price billing takes first (oldest live batch);
+`+` means more prices are in stock and billing will ask.
+
+## Settings (F12 in billing, owner PIN)
+
+Shop name, address, phone, GSTIN, UPI ID, footer, bill prefix (printed on the bill); printer, paper width,
+print on save, Test print (the last bill as DUPLICATE); expiry warning days, billing at zero stock;
+new owner PIN (typed twice). "Backup copy of the data" saves a full copy of pos.db anywhere (a USB stick),
+safe while billing goes on.
+
 ## What the WinForms app adds to pos.db
 
-Only new tables (`customers`, `sale_payments`, `sale_log`, `purchase_info`) and two settings, so the web app
+Only new tables (`customers`, `sale_payments`, `sale_log`, `purchase_info`, `customer_payments`, `batch_changes`) and two settings, so the web app
 keeps working on the same file. Split payments are one `sale_payments` row per mode;
 `sales.payment_mode` says CASH / UPI / CARD / CREDIT, or SPLIT. Bills made by the web app
 have no `sale_payments` rows and are read from `sales.payment_mode`. Bill numbers stay the

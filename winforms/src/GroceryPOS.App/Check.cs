@@ -180,6 +180,79 @@ static class Check
         Shot(list, Path.Combine(folder, "purchases.png"));
         list.Close();
         pur.Close();
+
+        // ---------------------------------------------------------------- credit bills (F11)
+        using (var con = Db.Connect())
+        {
+            Db.Run(con, "UPDATE settings SET value='' WHERE key='owner_pin'");       // no PIN box during the check
+            BillDraft Draft(double qty) => new() { Lines = { new BillLine { ItemId = salt, BatchId = saltBatch, Name = "Tata Salt 1kg", Qty = qty, Mrp = 28, Price = 26, PackQty = 1, GstRate = 5 } } };
+            Sales.Save(con, Draft(10), new Payment { Credit = 260, CustomerName = "Murugan", CustomerMobile = "9876543210" });
+            Sales.Save(con, Draft(5), new Payment { Cash = 30, Tendered = 30, Credit = 100, CustomerName = "murugan" });   // split, same customer
+            Sales.Save(con, Draft(2), new Payment { Credit = 52, CustomerName = "Selvi" });
+        }
+        CreditForm.Quiet = true;
+        var cr = new CreditForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        cr.Show(); Pump(); Pump();
+        Expect("two customers owe 412, Murugan first with 360", cr.Snapshot().Contains("MURUGAN  9876543210    owes Rs 360.00") && cr.Snapshot().Contains("2 customers owe  Rs 412.00"), cr.Snapshot());
+        cr.PayForTest("muru", "100", "", true); Pump();
+        Expect("UPI 100 taken: owes 260, ledger balance 260", cr.Snapshot().Contains("owes Rs 260.00") && cr.Snapshot().Contains("Paid UPI bal 260"), cr.Snapshot());
+        cr.PayForTest("muru", "300", "", false); Pump();
+        Expect("more than owed is refused", cr.Snapshot().Contains("owes Rs 260.00") && cr.Snapshot().Contains("more than"), cr.Snapshot());
+        cr.PayForTest("muru", "250", "10", false); Pump();
+        Expect("cash 250 + less 10 clears Murugan; only Selvi owes", cr.Snapshot().Contains("1 customer owes  Rs 52.00") && cr.Snapshot().Contains("SELVI"), cr.Snapshot());
+        using (var con = Db.Connect())
+            Expect("cash collected today 250 (into the drawer)", Credit.CashCollected(con, DateTime.Now.ToString("yyyy-MM-dd")) == 250, Credit.CashCollected(con, DateTime.Now.ToString("yyyy-MM-dd")).ToString());
+        cr.FindForTest("muru", all: true); Pump();                    // the cleared account, for the screenshot
+        Pump();
+        Shot(cr, Path.Combine(folder, "credit.png"));
+        cr.Close();
+
+        // ---------------------------------------------------------------- items & stock (F5)
+        using (var con = Db.Connect()) Db.Run(con, "UPDATE settings SET value='4321' WHERE key='owner_pin'");
+        Prompt.AutoAnswers.Clear(); Prompt.AutoAnswers.Enqueue("4321"); Prompt.Asked = 0;
+        ItemsForm.Quiet = true;
+        var items = new ItemsForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        items.Show(); Pump();
+        items.FindForTest("label tea"); Pump();
+        Expect("tea: 3 batches, bills at the oldest price Rs 91", items.Snapshot().Contains("bills at Rs 91.00") && items.Snapshot().Contains("batches=3"), items.Snapshot());
+        items.EditBatchForTest(0, ItemsForm.ColSell, "100"); Pump();
+        Expect("selling price above MRP refused in the grid", items.Snapshot().Contains("above the MRP"), items.Snapshot());
+        items.EditBatchForTest(2, ItemsForm.ColQty, "1"); Pump();
+        items.SaveBatchesForTest("2 packs damaged"); Pump();
+        using (var con = Db.Connect())
+            Expect("stock correction saved with its reason, owner PIN asked once",
+                   Convert.ToDouble(Db.Scalar(con, "SELECT qty FROM batches WHERE item_id=$i AND mrp=91", ("$i", tea))) == 1
+                   && Items.Changes(con, tea) is [{ Field: "qty", Old: "3", New: "1", Note: "2 packs damaged" }] && Prompt.Asked == 1, $"asked {Prompt.Asked}");
+        items.DetailsForTest("5", "77"); Pump();
+        using (var con = Db.Connect())
+            Expect("details saved without a second PIN; PLU 77 now scans tea", items.Snapshot().Contains("plu=77 reorder=5") && Prompt.Asked == 1
+                   && Scan.Code(con, "77").Item.Id == tea, items.Snapshot());
+        items.AddCodeForTest("8901058851428", "1"); Pump();
+        Expect("misread barcode refused", items.Snapshot().Contains("check digit"), items.Snapshot());
+        var sixBody = "890123456789"; var sixCode = sixBody + Barcode.EanCheckDigit(sixBody);
+        items.AddCodeForTest(sixCode, "6"); Pump();
+        Expect("a 6-pack barcode added", items.Snapshot().Contains(sixCode + "x6"), items.Snapshot());
+        Pump();
+        Shot(items, Path.Combine(folder, "items.png"));
+        items.Close();
+        Prompt.AutoAnswers.Clear();
+
+        // ---------------------------------------------------------------- settings (F12)
+        var st = new SettingsForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        st.Show(); Pump();
+        st.SetForTest("Sri Murugan Stores", "murugan okaxis", "", "", "58"); Pump();
+        Expect("UPI ID with a space refused", st.Message.Contains("UPI ID"), st.Message);
+        st.SetForTest("Sri Murugan Stores", "murugan@okaxis", "5678", "5679", "58"); Pump();
+        Expect("two different new PINs refused", st.Message.Contains("not the same"), st.Message);
+        st.SetForTest("Sri Murugan Stores", "murugan@okaxis", "5678", "5678", "58"); Pump();
+        using (var con = Db.Connect())
+        {
+            var s = Db.Settings(con);
+            Expect("settings saved: name, UPI, 58 mm, new PIN", (s["shop_name"], s["upi_id"], s["receipt_width_mm"], s["owner_pin"]) == ("Sri Murugan Stores", "murugan@okaxis", "58", "5678"), st.Message);
+        }
+        Pump();
+        Shot(st, Path.Combine(folder, "settings.png"));
+        st.Close();
         auto.Stop();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));

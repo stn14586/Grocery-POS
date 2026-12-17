@@ -313,7 +313,8 @@ public static class Sales
     const string CustSql = """
         SELECT c.id, c.name, c.mobile,
                COALESCE((SELECT SUM(p.amount) FROM sale_payments p JOIN sales s ON s.id=p.sale_id
-                         WHERE p.customer_id=c.id AND p.mode='CREDIT' AND s.cancelled=0),0) owes
+                         WHERE p.customer_id=c.id AND p.mode='CREDIT' AND s.cancelled=0),0)
+             - COALESCE((SELECT SUM(amount + less) FROM customer_payments cp WHERE cp.customer_id=c.id),0) owes
         FROM customers c
         """;
 

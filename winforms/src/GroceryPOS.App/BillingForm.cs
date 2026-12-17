@@ -114,6 +114,7 @@ sealed class BillingForm : Form
             {
                 var (text, c, a) = row[i];
                 var b = Ui.Button(text, c, w, h);
+                if (row.Length > 2) b.Font = Ui.F(10, FontStyle.Bold);
                 b.Location = new Point(20 + i * (w + 8), y);
                 b.Click += (_, _) => { if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit(); a(); };
                 right.Controls.Add(b);
@@ -123,8 +124,8 @@ sealed class BillingForm : Form
         KeyRow(("Space  SAVE / PAY", Ui.Good, Pay));
         KeyRow(("F2  Bills: reprint / edit / cancel", Ui.BrandDark, ShowBills));
         KeyRow(("F7  Print last", Ui.BrandDark, PrintLast), ("F9  Discount", Ui.BrandDark, AskDiscount));
-        KeyRow(("F3  Expenses", Ui.Muted, () => Coming("Expenses")), ("F10  Purchase", Ui.BrandDark, ShowPurchase));
-        KeyRow(("F11  Credit bills", Ui.Muted, () => Coming("Credit bills")), ("Keys", Ui.Muted, ShowKeys));
+        KeyRow(("F10 Purchase", Ui.BrandDark, ShowPurchase), ("F11 Credit", Ui.BrandDark, ShowCredit), ("F5 Items", Ui.BrandDark, ShowItems));
+        KeyRow(("F3 Expenses", Ui.Muted, () => Coming("Expenses")), ("F12 Settings", Ui.Muted, ShowSettings), ("Keys", Ui.Muted, ShowKeys));
 
         // the last bills under the keys (click = view)
         var head = Ui.Label("LAST BILLS  (click to open)", 10, FontStyle.Bold, Color.White);
@@ -244,7 +245,9 @@ sealed class BillingForm : Form
             case Keys.F7: PrintLast(); return true;
             case Keys.F9: AskDiscount(); return true;
             case Keys.F10: ShowPurchase(); return true;
-            case Keys.F11: Coming("Credit bills"); return true;
+            case Keys.F11: ShowCredit(); return true;
+            case Keys.F5: ShowItems(); return true;
+            case Keys.F12: ShowSettings(); return true;
         }
         return base.ProcessCmdKey(ref msg, key);
     }
@@ -329,7 +332,7 @@ sealed class BillingForm : Form
         {
             Bad(ex.Code switch
             {
-                404 => ex.Message + " - add the item in Items (web app) first, or type its name",
+                404 => ex.Message + " - add it in Purchase (F10, then F4 new item), or type its name",
                 409 => ex.Message,
                 _ => ex.Message,
             });
@@ -732,10 +735,33 @@ sealed class BillingForm : Form
         Ui.ShowFree("purchase", new PurchaseForm(), _ => { RefreshAll(); });
     }
 
+    /// <summary>F11: credit customers, their bills and payments, in a window of its own.</summary>
+    void ShowCredit()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        Ui.ShowFree("credit", new CreditForm());
+    }
+
+    /// <summary>F5: items, barcodes, prices and stock corrections, in a window of its own.</summary>
+    void ShowItems()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        Ui.ShowFree("items", new ItemsForm(), _ => RefreshAll());
+    }
+
+    /// <summary>F12: shop details, printer, stock rules, owner PIN (the PIN opens it).</summary>
+    void ShowSettings()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        if (!Ui.OwnerPin(this, "Open Settings")) { GoNewRow(); return; }
+        using (var f = new SettingsForm { StartPosition = FormStartPosition.CenterParent }) f.ShowDialog(this);
+        LoadSettings(); RefreshAll(); GoNewRow();
+    }
+
     void Coming(string what)
     {
         if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
-        MessageBox.Show(this, $"{what} is the next screen being built.\nUse the web app for it until then.", "Coming next");
+        MessageBox.Show(this, $"{what} is the next screen being built - not in this version yet.", "Coming next");
         GoNewRow();
     }
 
@@ -752,6 +778,9 @@ sealed class BillingForm : Form
             F2                bills: reprint, F4 edit, Del cancel
             F7                print the last bill again
             F9                discount (% and/or Rs)
+            F5                items & stock: details, barcodes, price / stock corrections
+            F10 / F11         purchase (goods received) / credit bills and payments
+            F12               settings (owner PIN)
             Esc               close the list / drop what is typed / clear the bill
             Payment: ↑↓ or F1 cash, F2 UPI, F5 card, F3 credit, F4 customer, Enter = save
             """, "Keys");

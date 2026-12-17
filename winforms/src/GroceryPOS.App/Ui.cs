@@ -108,8 +108,13 @@ sealed class Prompt : Form
         Shown += (_, _) => { _box.Focus(); _box.SelectAll(); };
     }
 
+    /// <summary>Set by the screen check: the next answers, instead of showing the box. Asked counts them.</summary>
+    internal static readonly Queue<string> AutoAnswers = new();
+    internal static int Asked;
+
     public static string? Ask(IWin32Window owner, string title, string question, string initial = "", bool secret = false)
     {
+        if (AutoAnswers.Count > 0) { Asked++; return AutoAnswers.Dequeue(); }
         using var p = new Prompt(title, question, initial, secret);
         return p.ShowDialog(owner) == DialogResult.OK ? p._box.Text.Trim() : null;
     }
