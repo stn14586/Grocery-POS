@@ -297,6 +297,17 @@ static class Check
         Pump();
         Expect("a barcode not listed leaves the boxes empty and says so", nb2.SnapshotForTest().StartsWith(" |  |  g | Not listed"), nb2.SnapshotForTest());
         nb2.Close();
+        // billing: a scan while a loose item waits for its weight takes it as 1 kg and goes on
+        form.Activate(); Pump();
+        int before = form.LineCount;
+        Step("42");
+        Step("8901058851427");
+        Expect("scan while the onion waits for weight: onion 1 kg, Salt waits for its qty", form.LineCount == before + 1
+               && form.Snapshot().Contains("Onion (loose)x1@35.00") && form.Snapshot().Contains("pending=Tata Salt"), form.Snapshot());
+        Step(null);
+        Expect("Enter = Salt 1, cursor back on a new row", form.LineCount == before + 2 && form.Snapshot().Contains("pending= "), form.Snapshot());
+        Shot(form, Path.Combine(folder, "billing-scan-into-qty.png"));
+        form.ClearForTest();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;

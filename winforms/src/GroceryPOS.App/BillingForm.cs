@@ -384,16 +384,19 @@ sealed class BillingForm : Form
         var line = IsNewRow(r) ? S.Pending : r < Bill.Lines.Count ? Bill.Lines[r] : null;
         if (line == null) { BeginEditAt(r, CCode); return; }
 
-        // the scanner fired while the cursor was in Qty: keep the qty (1 for a new line) and add the scanned item
+        // the scanner fired while the cursor was in Qty: the waiting item is taken as 1 pack (or 1 kg if loose) and the
+        // scanned item goes on the next row. A line already on the bill keeps its qty.
         if (Qty.LooksLikeBarcode(text))
         {
+            bool looseTaken = IsNewRow(r) && line.SoldByWeight;
             if (IsNewRow(r))
             {
-                if (line.SoldByWeight) { Bad($"Type the weight of {line.Name} first (or Esc to drop it)."); BeginEditAt(r, CQty, ""); return; }
+                if (line.SoldByWeight) line.Qty = 1;            // packs keep what is there: 1, or N from N*code
                 AddLine(line); S.Pending = null;
             }
             RefreshAll();
             CodeEntered(NewRowIndex, text);
+            if (looseTaken) Hint($"{line.Name} taken as 1 kg (↑ to change)", Ui.Warn);
             return;
         }
         if (text.Length == 0)
@@ -771,6 +774,7 @@ sealed class BillingForm : Form
             Code, Enter       barcode, PLU or scale label; letters = search by name
             3*code            3 of that item
             Qty, Enter        1 is filled in; loose items: 250 = 250 g, 1.5 = 1.5 kg
+            scan while in Qty the waiting item is taken as 1 pack (loose: 1 kg) and the scan goes on the next row
             ↑ ↓ to a line     type a new code or qty; → to Rate (owner PIN, never above MRP)
             Del               remove the line (on the empty row: the line above)
             Space / Enter on the empty row   PAY and save
@@ -916,6 +920,7 @@ sealed class BillingForm : Form
     }
     internal void DiscountForTest() => AskDiscount();
     internal void EscapeForTest() => OnEscape();
+    internal void ClearForTest() => NewBill(false);
     internal int LineCount => Bill.Lines.Count;
     internal string Snapshot() =>
         string.Join(" | ", Bill.Lines.Select(l => $"{l.Name}x{l.Qty:0.###}@{l.Price:0.00}")) +
