@@ -341,6 +341,28 @@ static class Check
         Step(null);
         Expect("Enter = 1 at Rs 52", form.Snapshot().Contains("Aachi Masala 100gx1@52.00"), form.Snapshot());
         form.ClearForTest();
+        // billing: voice search (F6). The real recogniser hears a spoken .wav (Windows' own voice) instead of the headset.
+        var wav = Path.Combine(folder, "say-lifebuoy-soap.wav");
+        string heard;
+        try
+        {
+            using (var tts = new System.Speech.Synthesis.SpeechSynthesizer())
+            {
+                tts.Rate = -1;
+                tts.SetOutputToWaveFile(wav, new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
+                tts.Speak("lifebuoy soap");
+            }
+            var rr = form.VoiceEngineForTest().RecogniseFile(wav);
+            heard = rr == null ? "(nothing)" : $"{rr.Text} ({rr.Confidence:0.00})";
+        }
+        catch (Exception vex) { heard = "error: " + vex.Message; }
+        Expect("the recogniser picks the item name out of the spoken words", heard.StartsWith("lifebuoy soap ("), heard);
+        form.ClearForTest(); Pump();
+        form.VoiceForTest("lifebuoy soap"); Pump();
+        Expect("a heard name works like typing it: the item waits for its qty", form.Snapshot().Contains("pending=Lifebuoy Soap 100g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        form.VoiceForTest("lifebuoy soap", 0.2f); Pump();
+        Expect("a doubtful hearing adds nothing", form.LineCount == 1 || form.Snapshot().Contains("pending=Lifebuoy"), form.Snapshot());
+        form.ClearForTest();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;

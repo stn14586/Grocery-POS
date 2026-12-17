@@ -113,3 +113,20 @@ public class FirstPriceTests
         Assert.Equal(1L, (long)Db.Scalar(t.Con, "SELECT COUNT(*) FROM batch_changes")!);
     }
 }
+
+public class ItemVoiceTests
+{
+    [Fact]
+    public void Phrases_drop_sizes_and_share_between_packs()
+    {
+        Assert.Equal("tata salt iodised", ItemVoice.Clean("Tata Salt 1kg (Iodised)"));
+        Assert.Equal("seeraga podi", ItemVoice.Clean("seeraga podi 50 g"));
+        using var t = new TempDb();
+        var a = t.Item("Tata Salt 1kg"); var b = t.Item("Tata Salt 500g"); var c = t.Item("Sambar Powder 100g");
+        Db.Run(t.Con, "UPDATE items SET brand='Aachi' WHERE id=$i", ("$i", c));
+        var p = ItemVoice.Phrases(t.Con);
+        Assert.Equal([a, b], p["tata salt"]);
+        Assert.Equal([c], p["aachi sambar powder"]);
+        Assert.Equal([c], p["sambar powder"]);
+    }
+}

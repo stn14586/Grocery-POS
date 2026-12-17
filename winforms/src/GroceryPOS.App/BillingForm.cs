@@ -63,6 +63,7 @@ sealed class BillingForm : Form
         _tick.Tick += (_, _) => _clock.Text = DateTime.Now.ToString("dd-MM-yyyy  hh:mm:ss tt");
         _tick.Start();
         Shown += (_, _) => { RefreshLastBills(); GoNewRow(); };
+        FormClosed += (_, _) => _voice?.Dispose();
         RefreshAll();
     }
 
@@ -248,6 +249,7 @@ sealed class BillingForm : Form
             case Keys.F11: ShowCredit(); return true;
             case Keys.F5: ShowItems(); return true;
             case Keys.F12: ShowSettings(); return true;
+            case Keys.F6: StartVoice(); return true;
         }
         return base.ProcessCmdKey(ref msg, key);
     }
@@ -610,6 +612,52 @@ sealed class BillingForm : Form
         }
     }
 
+
+    // ------------------------------------------------------------------ voice search (F6)
+
+    VoiceSearch? _voice;
+
+    /// <summary>F6: listen once for an item name. A waiting item (cursor in its Qty) is taken first, as with a scan.</summary>
+    void StartVoice()
+    {
+        if (_voice?.Listening == true) { _voice.Stop(); return; }
+        _finder.Visible = false;
+        if (_grid.CurrentCell is { } cc && IsNewRow(cc.RowIndex) && S.Pending != null)
+        {
+            var typed = (_grid.IsCurrentCellInEditMode ? _grid.EditingControl?.Text : "")?.Trim() ?? "";
+            _grid.CancelEdit();
+            QtyEntered(cc.RowIndex, typed);
+            if (S.Pending != null) return;                   // a loose item still needs its weight
+        }
+        else if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        try
+        {
+            if (_voice == null)
+            {
+                Hint("Getting voice search ready ...", Ui.Muted); Refresh();
+                _voice = new VoiceSearch();
+                _voice.Heard += (p, c, why) => BeginInvoke(() => OnHeard(p, c, why));
+            }
+            _voice.Listen();
+            Hint("LISTENING - say the item name   (F6 again = stop)", Ui.Brand);
+        }
+        catch (Exception ex) { Bad("Voice search: " + ex.Message); GoNewRow(); }
+    }
+
+    void OnHeard(string? phrase, float confidence, string why)
+    {
+        if (IsDisposed) return;
+        if (phrase == null) { Bad(why); GoNewRow(); return; }
+        if (confidence < VoiceSearch.MinConfidence) { Bad($"Not sure - heard \"{phrase}\". Press F6 and say it again, or type it."); GoNewRow(); return; }
+        if (S.Pending != null) { Bad("Finish the qty of the waiting item first."); GoNewRow(); return; }
+        int r = NewRowIndex;
+        BeginEditAt(r, CCode, phrase);
+        CodeEntered(r, phrase);
+    }
+
+    internal void VoiceForTest(string phrase, float confidence = 0.9f) { OnHeard(phrase, confidence, ""); Application.DoEvents(); }
+    internal VoiceSearch VoiceEngineForTest() => _voice ??= new VoiceSearch();
+
     // ------------------------------------------------------------------ moving around
 
     /// <summary>After a box is closed without Enter (arrow away, click): the row shows its real values again.</summary>
@@ -862,6 +910,7 @@ sealed class BillingForm : Form
             F5                items & stock: details, barcodes, price / stock corrections
             F10 / F11         purchase (goods received) / credit bills and payments
             F3                expenses (F1 cash / F2 UPI) and the day's drawer
+            F6                speak the item name (headset mic): its matches come up as if typed
             F12               settings (owner PIN)
             Esc               close the list / drop what is typed / clear the bill
             Payment: ↑↓ or F1 cash, F2 UPI, F5 card, F3 credit, F4 customer, Enter = save
