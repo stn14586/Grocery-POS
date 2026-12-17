@@ -70,7 +70,9 @@ sealed class VoiceSearch : IDisposable
         if (Listening) return;
         Prepare();
         if (_phrases.Count == 0) throw new InvalidOperationException("No items to listen for yet.");
-        _engine!.SetInputToDefaultAudioDevice();
+        if (waveInGetNumDevs() == 0) throw new InvalidOperationException(NoMic);
+        try { _engine!.SetInputToDefaultAudioDevice(); }
+        catch (InvalidOperationException) { throw new InvalidOperationException(NoMic); }
         Listening = true;
         _engine.RecognizeAsync(RecognizeMode.Single);
     }
@@ -83,6 +85,12 @@ sealed class VoiceSearch : IDisposable
         try { return _engine.Recognize(); }
         finally { _engine.SetInputToNull(); }
     }
+
+    const string NoMic = "no microphone connected - switch on the Bluetooth headset (or connect it in Bluetooth settings), then press F6 again";
+
+    /// <summary>Number of microphones Windows offers to desktop programs (0 = headset off / disconnected).</summary>
+    [System.Runtime.InteropServices.DllImport("winmm.dll")]
+    static extern int waveInGetNumDevs();
 
     public void Stop() { if (Listening) _engine?.RecognizeAsyncCancel(); }
 
