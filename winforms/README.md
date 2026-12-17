@@ -19,11 +19,11 @@ Purchase entry, Credit bills and Expenses, with the grocery rules kept:
 | Screen | Status |
 |---|---|
 | Billing (opens at start) | **Done 16-12-2026**: grid flow, 3 bills, MRP picker, payment, F2 bills, print |
-| Purchase entry (F10) | next |
+| Purchase entry (F10) | **Done 16-12-2026**: grid entry, last prices filled, new item box, expiry, paid by, F2 past purchases |
 | Credit bills (F11) | next - billing already records credit and customers |
 | Expenses (F3) | next |
 
-Until those are built, F3 / F10 / F11 say "use the web app".
+Until those are built, F3 / F11 say "use the web app".
 
 ## Billing keys (vvmbill's flow)
 
@@ -49,9 +49,30 @@ Everything is typed into the grid; the yellow new row is always last.
 The bill prints when saved (setting `print_on_save` = 1; 0 = only F7, like vvmbill).
 Printer: setting `printer_name` (empty = Windows default), roll width `receipt_width_mm` (80 or 58).
 
+## Purchase keys (F10 in billing; a window of its own, billing goes on)
+
+| Key | Does |
+|---|---|
+| Supplier, invoice no, date, note | Enter moves on; a new supplier name is added when saved |
+| Code, Enter | barcode, PLU, or letters = item search. Comes with the last MRP, selling price and cost; cursor in Qty |
+| Qty, Enter > Cost, Enter | next item. `12+12` adds. Loose items are plain kg here: `50` = a 50 kg sack, `500g` = 500 g |
+| ← → | every box of the line: Qty, MRP, Sell, Cost, Value, Expiry, Batch |
+| MRP | a new MRP on the pack: an item sold at MRP follows it; selling price is never above MRP |
+| Value | the amount on the supplier's bill: the cost per unit is worked back from it |
+| Expiry | `03/27` = 31-03-2027, `15-03-2027` = that day. Red when within `expiry_alert_days` |
+| unknown barcode / name | New item box (name, brand, pack size, GST, HSN, loose, PLU, pack of N); then MRP > Sell > Cost > Qty |
+| same item again | adds to its line |
+| Del | removes the line |
+| F8 / Ctrl+S | save: paid by CREDIT (needs the supplier) / CASH / UPI |
+| F2 | past purchases with their lines (view only) |
+
+Same item, MRP, selling price, expiry and batch no as a live batch: that batch is topped up (cost
+becomes the new one), as the web app does. Anything different is a new batch. Not yet: supplier
+payments / what we owe, purchase returns, editing a saved purchase.
+
 ## What the WinForms app adds to pos.db
 
-Only new tables (`customers`, `sale_payments`, `sale_log`) and two settings, so the web app
+Only new tables (`customers`, `sale_payments`, `sale_log`, `purchase_info`) and two settings, so the web app
 keeps working on the same file. Split payments are one `sale_payments` row per mode;
 `sales.payment_mode` says CASH / UPI / CARD / CREDIT, or SPLIT. Bills made by the web app
 have no `sale_payments` rows and are read from `sales.payment_mode`. Bill numbers stay the

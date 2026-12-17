@@ -123,7 +123,7 @@ sealed class BillingForm : Form
         KeyRow(("Space  SAVE / PAY", Ui.Good, Pay));
         KeyRow(("F2  Bills: reprint / edit / cancel", Ui.BrandDark, ShowBills));
         KeyRow(("F7  Print last", Ui.BrandDark, PrintLast), ("F9  Discount", Ui.BrandDark, AskDiscount));
-        KeyRow(("F3  Expenses", Ui.Muted, () => Coming("Expenses")), ("F10  Purchase", Ui.Muted, () => Coming("Purchase entry")));
+        KeyRow(("F3  Expenses", Ui.Muted, () => Coming("Expenses")), ("F10  Purchase", Ui.BrandDark, ShowPurchase));
         KeyRow(("F11  Credit bills", Ui.Muted, () => Coming("Credit bills")), ("Keys", Ui.Muted, ShowKeys));
 
         // the last bills under the keys (click = view)
@@ -243,7 +243,7 @@ sealed class BillingForm : Form
             case Keys.F3: Coming("Expenses"); return true;
             case Keys.F7: PrintLast(); return true;
             case Keys.F9: AskDiscount(); return true;
-            case Keys.F10: Coming("Purchase entry"); return true;
+            case Keys.F10: ShowPurchase(); return true;
             case Keys.F11: Coming("Credit bills"); return true;
         }
         return base.ProcessCmdKey(ref msg, key);
@@ -723,6 +723,13 @@ sealed class BillingForm : Form
             GoNewRow();
             Hint($"Editing bill {e.BillNo}: change the lines, then Space to save it again (Esc = stop editing).", Ui.Warn);
         });
+    }
+
+    /// <summary>F10: purchase entry in its own window; billing goes on (the Stock column reads live stock).</summary>
+    void ShowPurchase()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        Ui.ShowFree("purchase", new PurchaseForm(), _ => { RefreshAll(); });
     }
 
     void Coming(string what)

@@ -128,3 +128,11 @@ CREATE TABLE IF NOT EXISTS sale_log (
     note    TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_sale_log_sale ON sale_log(sale_id);
+
+-- How a purchase was paid (vvmbill asks Credit / Cash / UPI when it is saved) and its note.
+-- A purchase made by the web app has no row here.
+CREATE TABLE IF NOT EXISTS purchase_info (
+    purchase_id INTEGER PRIMARY KEY REFERENCES purchases(id),
+    pay_mode    TEXT NOT NULL,                 -- CREDIT / CASH / UPI
+    note        TEXT
+);

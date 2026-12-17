@@ -153,3 +153,54 @@ sealed class EntryGrid : DataGridView
         return base.ProcessDataGridViewKey(e);
     }
 }
+
+/// <summary>Pick one from a list: click, a number key, or ↑↓ + Enter (vvmbill's Picker).</summary>
+sealed class Picker : Form
+{
+    readonly ListBox _list = new() { Font = Ui.F(16, FontStyle.Bold), IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle, ItemHeight = 40, DrawMode = DrawMode.OwnerDrawFixed };
+
+    Picker(string title, string question, IList<string> items)
+    {
+        Text = title; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterParent; BackColor = Color.White; KeyPreview = true;
+        var q = Ui.Label(question, 12, FontStyle.Bold, Ui.BrandDark); q.Location = new Point(20, 16); q.MaximumSize = new Size(420, 0);
+        int listTop = 20 + q.GetPreferredSize(new Size(420, 0)).Height + 12, h = Math.Min(items.Count, 8) * 40 + 4;
+        _list.Location = new Point(20, listTop); _list.Size = new Size(420, h);
+        int n = 0;
+        foreach (var i in items) _list.Items.Add($"{++n}   {i}");
+        _list.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0) return;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using var bg = new SolidBrush(sel ? Ui.Brand : e.Index % 2 == 0 ? Color.White : Ui.Paper);
+            e.Graphics.FillRectangle(bg, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, _list.Items[e.Index].ToString(), _list.Font, new Rectangle(e.Bounds.X + 14, e.Bounds.Y, e.Bounds.Width - 14, e.Bounds.Height),
+                                  sel ? Color.White : Ui.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        };
+        _list.MouseClick += (_, e) => { if (_list.IndexFromPoint(e.Location) >= 0) DialogResult = DialogResult.OK; };
+        var cancel = Ui.Button("Back  (Esc)", Ui.Muted, 180, 40); cancel.Location = new Point(20, listTop + h + 14); cancel.DialogResult = DialogResult.Cancel;
+        CancelButton = cancel;
+        ClientSize = new Size(460, listTop + h + 70);
+        Controls.AddRange([q, _list, cancel]);
+        Shown += (_, _) => { _list.Focus(); if (_list.Items.Count > 0) _list.SelectedIndex = 0; };
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys key)
+    {
+        if (key == Keys.Enter && _list.SelectedIndex >= 0) { DialogResult = DialogResult.OK; return true; }
+        int n = key is >= Keys.D1 and <= Keys.D9 ? key - Keys.D0 : key is >= Keys.NumPad1 and <= Keys.NumPad9 ? key - Keys.NumPad0 : 0;
+        if (n > 0 && n <= _list.Items.Count) { _list.SelectedIndex = n - 1; DialogResult = DialogResult.OK; return true; }
+        return base.ProcessCmdKey(ref msg, key);
+    }
+
+    /// <summary>Set by the screen check: answers the next Picker with this index instead of showing it.</summary>
+    internal static int? AutoAnswer;
+
+    /// <summary>The index picked, or null (Esc).</summary>
+    public static int? Choose(IWin32Window owner, string title, string question, IList<string> items)
+    {
+        if (AutoAnswer is { } a) { AutoAnswer = null; return a; }
+        using var p = new Picker(title, question, items);
+        return p.ShowDialog(owner) == DialogResult.OK && p._list.SelectedIndex >= 0 ? p._list.SelectedIndex : null;
+    }
+}

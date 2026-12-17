@@ -105,6 +105,13 @@ public static class Scan
     /// </summary>
     public static ScanResult Code(SqliteConnection con, string raw)
     {
+        var (item, pack, scale) = Find(con, raw);
+        return scale != null ? ForItem(con, item, scale.Kg, 1, fromScale: true) : ForItem(con, item, 1, pack);
+    }
+
+    /// <summary>The item for a code, priced or not (purchase uses this). Throws 404 unknown, 422 misread.</summary>
+    public static (ItemInfo Item, double PackQty, ScaleLabel? Scale) Find(SqliteConnection con, string raw)
+    {
         var code = Barcode.Normalise(raw);
         if (code.Length == 0) throw new PosException("Empty code");
 
@@ -112,7 +119,7 @@ public static class Scan
         {
             var it = One(con, "i.plu=$p AND i.active=1", ("$p", scale.Plu))
                      ?? throw new PosException($"Scale label PLU {scale.Plu} is not set up", 404);
-            return ForItem(con, it, scale.Kg, 1, fromScale: true);
+            return (it, 1, scale);
         }
 
         double pack = 1;
@@ -128,7 +135,7 @@ public static class Scan
         if (item == null && Barcode.IsMisread(code))
             throw new PosException($"Misread barcode {code} (check digit wrong) - scan again", 422);
         if (item == null) throw new PosException($"Unknown code {code}", 404);
-        return ForItem(con, item, 1, pack);
+        return (item, pack, null);
     }
 }
 
@@ -137,9 +144,9 @@ public static class Qty
 {
     /// <summary>
     /// Pieces: a whole number. Loose (by weight) items: kg, where "250" or "250g" = 250 g and "1.5" = 1.5 kg
-    /// (a whole number of 50 or more is grams, like vvmbill). Null = not a valid quantity.
+    /// (a whole number of 50 or more is grams, like vvmbill; gramsRule false = plain kg, for purchase sacks). Null = not a valid quantity.
     /// </summary>
-    public static double? Parse(string text, bool byWeight)
+    public static double? Parse(string text, bool byWeight, bool gramsRule = true)
     {
         var t = (text ?? "").Trim().ToLowerInvariant().Replace(" ", "");
         bool grams = false;
@@ -148,7 +155,7 @@ public static class Qty
         if (!double.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) || v <= 0)
             return null;
         if (!byWeight) return v == Math.Floor(v) ? v : null;
-        if (grams || (!t.Contains('.') && v >= 50)) v /= 1000.0;
+        if (grams || (gramsRule && !t.Contains('.') && v >= 50)) v /= 1000.0;
         return Math.Round(v, 3);
     }
 

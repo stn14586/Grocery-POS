@@ -52,6 +52,7 @@ static class Check
                     case PaymentForm pf when pf.Visible:
                         Shot(pf, Path.Combine(folder, "payment.png"));
                         pf.SaveForTest(0, 1000); break;
+                    case NewItemForm nf when nf.Visible: nf.FillForTest("Reynolds Pen Blue"); break;
                 }
         };
         auto.Start();
@@ -119,6 +120,66 @@ static class Check
         bills.Show(); Pump(); Pump();
         Shot(bills, Path.Combine(folder, "bills.png"));
         bills.Close();
+
+        // ---------------------------------------------------------------- purchase (F10)
+        PurchaseForm.Quiet = true;
+        var pur = new PurchaseForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        pur.Show(); Pump();
+        void P(string? text) { pur.TypeAndEnter(text); Pump(); }
+        pur.SetHeadForTest("Ravi Agencies", "INV-77"); Pump();
+        P("8901058851427");
+        Expect("known item: last prices filled, cursor in Qty", pur.Snapshot().Contains("q0 mrp28 sp26") && pur.Snapshot().Contains("cell=0,3"), pur.Snapshot());
+        P("12+12");
+        Expect("12+12 = 24, cursor to Cost", pur.Snapshot().Contains("q24 ") && pur.Snapshot().Contains("cell=0,6"), pur.Snapshot());
+        P("22.5");
+        Expect("cost typed, back to the new row", pur.Snapshot().Contains("c22.5 ") && pur.Snapshot().Contains("cell=1,1"), pur.Snapshot());
+        P("036000291452"); P("10"); P("80");
+        pur.GoForTest(1, PurchaseForm.ColMrp); Pump(); P("99");
+        Expect("new MRP on the pack: sell follows it (was sold at MRP)", pur.Snapshot().Contains("Red Label Tea 250g q10 mrp99 sp99 c80"), pur.Snapshot());
+        pur.GoForTest(1, PurchaseForm.ColSell); Pump(); P("100");
+        Expect("sell above MRP refused", pur.Snapshot().Contains("sp99 ") && pur.Snapshot().Contains("above the MRP"), pur.Snapshot());
+        P("97");
+        pur.GoForTest(1, PurchaseForm.ColExp); Pump(); P("06/27");
+        Expect("expiry 06/27 = 30-06-2027, sell 97 kept", pur.Snapshot().Contains("sp97 c80 e2027-06-30"), pur.Snapshot());
+        pur.GoForTest(0, PurchaseForm.ColValue); Pump(); P("552");
+        Expect("bill amount 552 for 24: cost worked back to 23", pur.Snapshot().Contains("Tata Salt 1kg q24 mrp28 sp26 c23 "), pur.Snapshot());
+        P("onion"); Pump();
+        Expect("loose item: qty empty to type", pur.Snapshot().Contains("Onion (loose) q0 ") && pur.Snapshot().Contains("cell=2,3"), pur.Snapshot());
+        P("50"); P("30");
+        Expect("50 = a 50 kg sack (no gram rule in purchase)", pur.Snapshot().Contains("Onion (loose) q50 mrp40 sp35 c30"), pur.Snapshot());
+        P("8901058851427");
+        Expect("scanned again: counts on its line", pur.Snapshot().Contains("Tata Salt 1kg q25 ") && pur.Snapshot().Contains("cell=0,3"), pur.Snapshot());
+        P("24"); P(null);
+        var penBody = "400638133393";
+        P(penBody + Barcode.EanCheckDigit(penBody)); Pump(); Pump();
+        Expect("unknown barcode: new item made, cursor in MRP", pur.Snapshot().Contains("Reynolds Pen Blue q0 mrp0") && pur.Snapshot().Contains("cell=3,4"), pur.Snapshot());
+        P("10"); P(null); P("7"); P("20");
+        Expect("new item: MRP > Sell (= MRP) > Cost > Qty", pur.Snapshot().Contains("Reynolds Pen Blue q20 mrp10 sp10 c7") && pur.Snapshot().Contains("cell=4,1"), pur.Snapshot());
+        Pump();
+        Shot(pur, Path.Combine(folder, "purchase.png"));
+        Picker.AutoAnswer = 0;     // CREDIT
+        pur.SaveForTest(); Pump();
+        Expect("saved as credit", pur.SavedForTest != null, pur.Snapshot());
+        using (var con = Db.Connect())
+        {
+            var p = Purchases.List(con, "2000-01-01", "2100-01-01").FirstOrDefault();
+            // 24 x 23 + 10 x 80 + 50 x 30 + 20 x 7 = 552 + 800 + 1500 + 140
+            Expect("purchase total 2992, CREDIT, supplier and invoice kept", p is { Total: 2992, PayMode: "CREDIT", Supplier: "Ravi Agencies", InvoiceNo: "INV-77", Lines: 4 },
+                   $"{p?.Total} {p?.PayMode} {p?.Supplier} {p?.InvoiceNo} {p?.Lines}");
+            Expect("salt topped up its batch (45 + 24), cost now 23",
+                   Convert.ToDouble(Db.Scalar(con, "SELECT qty FROM batches WHERE id=$b", ("$b", saltBatch))) == 69
+                   && Convert.ToDouble(Db.Scalar(con, "SELECT cost_price FROM batches WHERE id=$b", ("$b", saltBatch))) == 23, "checked");
+            Expect("tea at the new MRP is a new batch with its expiry",
+                   Db.Rows(con, "SELECT qty, expiry FROM batches WHERE item_id=$i AND mrp=99", ("$i", tea)) is [{ } tb] && Convert.ToDouble(tb["qty"]) == 10 && (string)tb["expiry"]! == "2027-06-30", "checked");
+            var penCode = penBody + Barcode.EanCheckDigit(penBody);
+            var sc = Scan.Code(con, penCode);
+            Expect("the new item now scans at the counter at Rs 10", sc.Options[0].Price == 10 && sc.Item.Name == "Reynolds Pen Blue", sc.Item.Name);
+        }
+        var list = new PurchasesListForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        list.Show(); Pump(); Pump();
+        Shot(list, Path.Combine(folder, "purchases.png"));
+        list.Close();
+        pur.Close();
         auto.Stop();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
