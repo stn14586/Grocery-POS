@@ -327,7 +327,19 @@ sealed class BillingForm : Form
             return;
         }
         ScanResult res;
-        try { using var con = Db.Connect(); res = Scan.Code(con, code); }
+        try
+        {
+            using var con = Db.Connect();
+            try { res = Scan.Code(con, code); }
+            catch (PosException ex) when (ex.Code == 409)
+            {
+                var item = Scan.Find(con, code).Item;
+                con.Close();
+                if (!PriceAtCounter(item)) { BeginEditAt(r, CCode, text); return; }
+                using var con2 = Db.Connect();
+                res = Scan.Code(con2, code);
+            }
+        }
         catch (PosException ex)
         {
             Bad(ex.Code switch
@@ -528,9 +540,40 @@ sealed class BillingForm : Form
         _finder.Visible = false;
         _grid.Focus();
         ScanResult res;
-        try { using var con = Db.Connect(); res = Scan.ForItem(con, item); }
+        try
+        {
+            try { using var con = Db.Connect(); res = Scan.ForItem(con, item); }
+            catch (PosException ex) when (ex.Code == 409)
+            {
+                if (!PriceAtCounter(item)) { BeginEditAt(r, CCode); return; }
+                using var con = Db.Connect(); res = Scan.ForItem(con, item);
+            }
+        }
         catch (PosException ex) { Bad(ex.Message); BeginEditAt(r, CCode); return; }
         Use(r, res, item.Plu ?? "", mult);
+    }
+
+    /// <summary>
+    /// An item with no price yet (made in Items / Purchase, no purchase saved): ask its MRP and selling price here, so
+    /// billing goes on. Stock starts at 0; the next Purchase brings the real stock and cost. False = not given (Esc).
+    /// </summary>
+    bool PriceAtCounter(ItemInfo item)
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        var per = item.SoldByWeight ? " per kg" : " for one piece";
+        while (true)
+        {
+            var m = Prompt.Ask(this, "No price yet", $"{item.Name} has no price yet.\n\nMRP{per}, Rs:");
+            if (m == null) { Hint($"{item.Name}: no price given - not added", Ui.Warn); return false; }
+            if (Ui.Num(m) is not { } mrp || mrp <= 0) { Bad("Type the MRP printed on the pack."); continue; }
+            var s = Prompt.Ask(this, "No price yet", $"{item.Name}   MRP Rs {Ui.Rs(mrp)}\n\nSelling price{per}, Rs (Enter = MRP):", mrp.ToString("0.##"));
+            if (s == null) { Hint($"{item.Name}: no price given - not added", Ui.Warn); return false; }
+            if (Ui.Num(s) is not { } sell || sell <= 0) { Bad("Type the selling price."); continue; }
+            if (sell > mrp + 1e-9) { Bad($"Selling price {sell:0.00} is above MRP {mrp:0.00} - not allowed."); continue; }
+            try { using var con = Db.Connect(); Items.FirstPrice(con, item.Id, mrp, sell); }
+            catch (PosException ex) { Bad(ex.Message); return false; }
+            return true;
+        }
     }
 
     // ------------------------------------------------------------------ moving around

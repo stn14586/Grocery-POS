@@ -95,3 +95,21 @@ public class ItemAdminTests
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(file); }
     }
 }
+
+public class FirstPriceTests
+{
+    [Fact]
+    public void An_item_with_no_price_gets_one_at_the_counter_once()
+    {
+        using var t = new TempDb();
+        var it = t.Item("Seeraga Podi 50g");
+        Db.Run(t.Con, "INSERT INTO barcodes VALUES ('8906002082216', $i, 1)", ("$i", it));
+        Assert.Equal(409, Assert.Throws<PosException>(() => Scan.Code(t.Con, "8906002082216")).Code);
+        Assert.Throws<PosException>(() => Items.FirstPrice(t.Con, it, 40, 45));          // above MRP
+        Items.FirstPrice(t.Con, it, 40, 38);
+        var res = Scan.Code(t.Con, "8906002082216");
+        Assert.Equal((40.0, 38.0, 0.0), (res.Options[0].Mrp, res.Options[0].Price, res.Options[0].Stock));
+        Assert.Equal(409, Assert.Throws<PosException>(() => Items.FirstPrice(t.Con, it, 50, 50)).Code);   // has a price now
+        Assert.Equal(1L, (long)Db.Scalar(t.Con, "SELECT COUNT(*) FROM batch_changes")!);
+    }
+}

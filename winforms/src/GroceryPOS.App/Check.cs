@@ -308,6 +308,20 @@ static class Check
         Expect("Enter = Salt 1, cursor back on a new row", form.LineCount == before + 2 && form.Snapshot().Contains("pending= "), form.Snapshot());
         Shot(form, Path.Combine(folder, "billing-scan-into-qty.png"));
         form.ClearForTest();
+        // billing: an item with no price yet asks MRP and selling price at the counter, then goes on with Qty 1
+        using (var con = Db.Connect())
+        {
+            var podi = Db.Insert(con, "INSERT INTO items(name, gst_rate, net_qty, unit) VALUES ('Seeraga Podi 50g',5,50,'g')");
+            Db.Run(con, "INSERT INTO barcodes VALUES ('8906002082216', $i, 1)", ("$i", podi));
+        }
+        Prompt.AutoAnswers.Clear(); Prompt.Asked = 0;
+        Prompt.AutoAnswers.Enqueue("40"); Prompt.AutoAnswers.Enqueue("38");
+        Step("8906002082216");
+        Expect("no price yet: MRP and selling price asked, then the cursor waits in Qty", Prompt.Asked == 2
+               && form.Snapshot().Contains("pending=Seeraga Podi 50g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        Step(null);
+        Expect("Enter = 1 at Rs 38", form.Snapshot().Contains("Seeraga Podi 50gx1@38.00"), form.Snapshot());
+        form.ClearForTest();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;

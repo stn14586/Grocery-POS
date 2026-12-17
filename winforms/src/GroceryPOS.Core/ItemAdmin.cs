@@ -197,3 +197,25 @@ public static class ShopSettings
         con.BackupDatabase(dest);
     }
 }
+
+public static partial class Items
+{
+    /// <summary>
+    /// A price for an item that has none yet, given at the billing counter: a batch with no stock (sales take it below 0;
+    /// the next Purchase brings the real stock and cost). Noted in batch_changes. Refused if the item already has a price.
+    /// </summary>
+    public static long FirstPrice(SqliteConnection con, long itemId, double mrp, double sellPrice)
+    {
+        if (mrp <= 0) throw new PosException("MRP must be more than 0");
+        if (sellPrice <= 0) throw new PosException("Selling price must be more than 0");
+        Money.CheckNotAboveMrp(sellPrice, mrp, "Selling price");
+        if (Db.Scalar(con, "SELECT 1 FROM items WHERE id=$i", ("$i", itemId)) == null) throw new PosException("Item not found", 404);
+        if (Db.Scalar(con, "SELECT 1 FROM batches WHERE item_id=$i AND active=1", ("$i", itemId)) != null)
+            throw new PosException("This item already has a price - change it in Items (F5)", 409);
+        var id = Db.Insert(con, "INSERT INTO batches(item_id, mrp, sell_price, cost_price, qty, received_on) VALUES ($i,$m,$s,0,0,date('now','localtime'))",
+                           ("$i", itemId), ("$m", Money.R2(mrp)), ("$s", Money.R2(sellPrice)));
+        Db.Run(con, "INSERT INTO batch_changes(batch_id, field, old_value, new_value, note) VALUES ($b,'mrp',NULL,$v,'price given at the billing counter')",
+               ("$b", id), ("$v", Money.R2(mrp).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)));
+        return id;
+    }
+}
