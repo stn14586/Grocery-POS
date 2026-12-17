@@ -374,22 +374,7 @@ static class Check
         form.VoiceForTest("lifebuoy soap", 0.2f); Pump();
         Expect("a doubtful hearing adds nothing", form.LineCount == 1 || form.Snapshot().Contains("pending=Lifebuoy"), form.Snapshot());
         form.ClearForTest();
-        // the counter box's F6: free dictation of a new name, heard from a spoken .wav
-        string dictated;
-        try
-        {
-            var dwav = Path.Combine(folder, "say-new-name.wav");
-            using (var tts = new System.Speech.Synthesis.SpeechSynthesizer())
-            {
-                tts.Rate = -1;
-                tts.SetOutputToWaveFile(dwav, new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
-                tts.Speak("tomato ketchup");
-            }
-            using var dict = new VoiceDictation();
-            dictated = dict.DictateFile(dwav) ?? "(nothing)";
-        }
-        catch (Exception dex) { dictated = "error: " + dex.Message; }
-        Expect("dictation writes a new name down as heard", QuickItemForm.Tidy(dictated).Contains("Ketchup"), dictated);
+        Expect("a spoken name is tidied: spaces and the full stop voice typing adds", QuickItemForm.Tidy("  Oral-B   Toothbrush. ") == "Oral-B Toothbrush", QuickItemForm.Tidy("  Oral-B   Toothbrush. "));
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;

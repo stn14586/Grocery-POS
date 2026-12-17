@@ -20,7 +20,6 @@ sealed class QuickItemForm : Form
     readonly string? _barcode;
     readonly ItemInfo? _existing;
     readonly CancellationTokenSource _closing = new();
-    VoiceDictation? _voice;
 
     /// <summary>The item made (or priced).</summary>
     public long? ItemId { get; private set; }
@@ -67,9 +66,9 @@ sealed class QuickItemForm : Form
         {
             _order[0].Focus();
             if (existing == null && _barcode is { Length: >= 8 } && _barcode.All(char.IsAsciiDigit) && LookupOn()) Pending = LookupAsync();
-            else if (existing == null) Note("Type the name, or press F6 and say it.", Ui.Muted);
+            else if (existing == null) Note("Type the name, or press F6 and say it (Windows voice typing).", Ui.Muted);
         };
-        FormClosed += (_, _) => { _closing.Cancel(); _voice?.Dispose(); };
+        FormClosed += (_, _) => _closing.Cancel();
     }
 
     static bool LookupOn()
@@ -94,33 +93,32 @@ sealed class QuickItemForm : Form
         else Note(r.Info == null ? r.Message.Replace("type the details from the pack", "type the name or press F6 and say it") : r.Message, Ui.Muted);
     }
 
+    /// <summary>
+    /// F6: Windows voice typing (the same as Win+H) into the Name box. Windows turns the speech into text (online,
+    /// much better with brand names than the offline engine) and types it where the cursor is.
+    /// </summary>
     void Speak()
     {
         if (_existing != null) return;
-        try
-        {
-            if (_voice == null)
-            {
-                _voice = new VoiceDictation();
-                _voice.Heard += (text, why) => BeginInvoke(() =>
-                {
-                    if (IsDisposed) return;
-                    if (text == null) { Note(why, Ui.Bad); return; }
-                    _name.Text = Tidy(text);
-                    _name.Focus(); _name.SelectionStart = _name.Text.Length;
-                    Note("Heard - correct it if needed, then Enter.", Ui.Good);
-                });
-            }
-            if (_voice.Listening) { _voice.Stop(); return; }
-            _voice.Listen();
-            Note("LISTENING - say the product name", Ui.Brand);
-        }
-        catch (Exception ex) { Note("Voice: " + ex.Message, Ui.Bad); }
+        _name.Focus();
+        _name.SelectAll();                       // what is said replaces the box
+        Note("Speak now (Windows voice typing). Then check the name and press Enter.", Ui.Brand);
+        PressWinH();
     }
 
-    /// <summary>Dictated words as a shelf name: "aachi chilli powder" -> "Aachi Chilli Powder".</summary>
-    internal static string Tidy(string text) =>
-        System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant());
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    const byte VK_LWIN = 0x5B, VK_H = 0x48; const uint KEYUP = 0x2;
+    static void PressWinH()
+    {
+        keybd_event(VK_LWIN, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_H, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_H, 0, KEYUP, UIntPtr.Zero);
+        keybd_event(VK_LWIN, 0, KEYUP, UIntPtr.Zero);
+    }
+
+    /// <summary>A spoken name as a shelf name: spaces tidied, the full stop voice typing adds dropped.</summary>
+    internal static string Tidy(string text) => string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.', ' ');
 
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
@@ -142,6 +140,7 @@ sealed class QuickItemForm : Form
     /// <summary>Checks the box being left, so a mistake is shown where it is.</summary>
     bool StepOk(TextBox box)
     {
+        if (box == _name) _name.Text = Tidy(_name.Text);
         if (box == _name && _name.Text.Trim().Length == 0) { Note("Type the name (or F6 and say it).", Ui.Bad); return false; }
         if (box == _mrp && Ui.Num(_mrp.Text) is not > 0) { Note("Type the MRP printed on the pack.", Ui.Bad); _mrp.SelectAll(); return false; }
         if (box == _sell && (Ui.Num(_sell.Text) is not { } s || s <= 0)) { Note("Type the selling price.", Ui.Bad); _sell.SelectAll(); return false; }
