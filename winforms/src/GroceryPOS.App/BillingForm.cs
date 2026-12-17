@@ -329,15 +329,27 @@ sealed class BillingForm : Form
         ScanResult res;
         try
         {
-            using var con = Db.Connect();
-            try { res = Scan.Code(con, code); }
-            catch (PosException ex) when (ex.Code == 409)
+            bool made = false;
+            while (true)
             {
-                var item = Scan.Find(con, code).Item;
-                con.Close();
-                if (!PriceAtCounter(item)) { BeginEditAt(r, CCode, text); return; }
-                using var con2 = Db.Connect();
-                res = Scan.Code(con2, code);
+                using var con = Db.Connect();
+                try { res = Scan.Code(con, code); break; }
+                catch (PosException ex) when (ex.Code == 404 && !made && Qty.LooksLikeBarcode(code) && !(code.Length == 13 && code[0] == '2'))     // not a scale label
+                {
+                    // a product the shop does not have yet: make it here (New item box, with the online name lookup)
+                    con.Close();
+                    if (!NewItemAtCounter(code)) { BeginEditAt(r, CCode, ""); return; }
+                    made = true;
+                }
+                catch (PosException ex) when (ex.Code == 409)
+                {
+                    var item = Scan.Find(con, code).Item;
+                    con.Close();
+                    if (!PriceAtCounter(item)) { BeginEditAt(r, CCode, made ? "" : text); return; }
+                    using var con2 = Db.Connect();
+                    res = Scan.Code(con2, code);
+                    break;
+                }
             }
         }
         catch (PosException ex)
@@ -562,6 +574,17 @@ sealed class BillingForm : Form
         }
         catch (PosException ex) { Bad(ex.Message); BeginEditAt(r, CCode); return; }
         Use(r, res, item.Plu ?? "", mult);
+    }
+
+    /// <summary>An unknown barcode at the counter: the New item box (name filled from the online lookup when listed). False = cancelled.</summary>
+    bool NewItemAtCounter(string code)
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
+        Hint($"New product {code}: type its name (F8 saves), then its price", Ui.Warn);
+        using var f = new NewItemForm(code, null);
+        if (f.ShowDialog(this) == DialogResult.OK && f.ItemId != null) return true;
+        Hint($"{code}: not added (no new item made)", Ui.Warn);
+        return false;
     }
 
     /// <summary>

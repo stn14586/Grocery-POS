@@ -37,6 +37,7 @@ Everything is typed into the grid; the yellow new row is always last.
 | Code, Enter | barcode, PLU or scale label. Letters = item search under the cell (↓ to choose, Enter to take). `3*code` = 3 of it |
 | Qty, Enter | 1 is filled in and selected. Loose items: `250` = 250 g, `1.5` = 1.5 kg. Then the next new row |
 | scan while in Qty | the waiting item is taken as 1 pack (a loose item as 1 kg) and the scanned item goes on the next row - the scanner never becomes a qty |
+| barcode the shop does not have | opens the New item box (name, brand and size filled from the online lookup when listed; F8 saves), then asks MRP and selling price, then Qty 1 |
 | item with no price yet | asks its MRP, then the selling price (Enter = MRP, never above MRP); stock starts at 0 until a Purchase is entered |
 | same pack again | counted on its own line (no new row): the cursor goes to that line's Qty with the new total, so 4 scans show 4. Typing replaces the total, Enter = next item. Loose items never join: each weighing is its own line |
 | scale label (21-29) | added at once with its weight |

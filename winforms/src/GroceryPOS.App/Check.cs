@@ -328,6 +328,19 @@ static class Check
         Step(null);
         Expect("Enter = 1 at Rs 38", form.Snapshot().Contains("Seeraga Podi 50gx1@38.00"), form.Snapshot());
         form.ClearForTest();
+        // billing: a barcode the shop does not have opens the New item box, then asks the price, then Qty 1
+        var fill = new System.Windows.Forms.Timer { Interval = 50 };
+        fill.Tick += (_, _) => { foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) if (f is NewItemForm nf && nf.Visible) nf.FillForTest("Aachi Masala 100g"); };
+        fill.Start();
+        Prompt.AutoAnswers.Clear(); Prompt.Asked = 0;
+        Prompt.AutoAnswers.Enqueue("55"); Prompt.AutoAnswers.Enqueue("52");
+        Step("8906021120418");
+        fill.Stop();
+        Expect("unknown barcode: new item made, price asked, cursor in Qty", Prompt.Asked == 2
+               && form.Snapshot().Contains("pending=Aachi Masala 100g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        Step(null);
+        Expect("Enter = 1 at Rs 52", form.Snapshot().Contains("Aachi Masala 100gx1@52.00"), form.Snapshot());
+        form.ClearForTest();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;
