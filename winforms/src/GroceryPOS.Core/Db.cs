@@ -25,6 +25,7 @@ public static class Db
         ["lan_owner_only"] = "1",
         ["printer_name"] = "",          // WinForms app: empty = Windows default printer
         ["print_on_save"] = "1",        // WinForms app: 1 = print the bill when it is saved (0 = only F7, like vvmbill)
+        ["online_lookup"] = "1",        // WinForms app: 1 = a new barcode is looked up on Open Food Facts (only the number is sent)
     };
 
     /// <summary>All settings as a dictionary (missing keys fall back to the defaults).</summary>

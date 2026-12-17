@@ -73,6 +73,12 @@ Same item, MRP, selling price, expiry and batch no as a live batch: that batch i
 becomes the new one), as the web app does. Anything different is a new batch. Not yet: supplier
 payments / what we owe, purchase returns, editing a saved purchase.
 
+
+**Online lookup in the New item box.** A scanned barcode is looked up on Open Food Facts (free, no
+account; only the barcode number is sent). If it is listed, the empty Name, Brand and Pack size boxes
+are filled for you to check against the pack; what you typed is never changed. F6 tries again. Not
+listed or no internet: type it as before. Many Indian products are listed, many are not. Settings (F12)
+can turn it off.
 ## Credit bills keys (F11 in billing; a window of its own)
 
 Credit is given in the payment window (F3 credit, F4 customer; a split can put part on credit).

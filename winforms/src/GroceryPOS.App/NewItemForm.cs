@@ -4,6 +4,7 @@ namespace GroceryPOS.App;
 
 /// <summary>
 /// A new item, from the purchase screen when a barcode or name is not known (the web app's item form, short).
+/// A scanned barcode is looked up online (Open Food Facts) to fill the name, brand and pack size; F6 tries again.
 /// Enter moves to the next box; Enter on the last one (or F8) saves. Esc = cancel.
 /// </summary>
 sealed class NewItemForm : Form
@@ -19,6 +20,10 @@ sealed class NewItemForm : Form
     readonly TextBox _plu = Ui.Box(13, 90);
     readonly TextBox _pack = Ui.Box(13, 90);
     readonly Label _error = Ui.Label("", 10, FontStyle.Bold, Ui.Bad);
+    readonly Label _online = Ui.Label("", 10, FontStyle.Bold, Ui.Muted);
+    readonly Button _lookup = Ui.Button("F6  Look up online", Ui.BrandDark, 190, 34);
+    readonly CancellationTokenSource _closing = new();
+    readonly bool _autoLookup;
     readonly Control[] _order;
 
     public long? ItemId { get; private set; }
@@ -26,7 +31,8 @@ sealed class NewItemForm : Form
     public NewItemForm(string? barcode, string? name)
     {
         Text = "New item"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(620, 470); BackColor = Color.White; KeyPreview = true;
+        StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(640, 500); BackColor = Color.White; KeyPreview = true;
+        try { using var con = Db.Connect(); _autoLookup = Db.Settings(con).GetValueOrDefault("online_lookup", "1") == "1"; } catch { }
         _unit.Items.AddRange(["g", "kg", "ml", "l", "pc"]); _unit.SelectedIndex = 0;
         _gst.Items.AddRange(["0", "5", "12", "18", "28"]); _gst.SelectedIndex = 1;
         _barcode.Text = barcode ?? ""; _name.Text = name ?? ""; _pack.Text = "1";
@@ -40,7 +46,9 @@ sealed class NewItemForm : Form
             foreach (var b in boxes) { b.Location = new Point(x, y); Controls.Add(b); x += b.Width + 10; }
             y += 46;
         }
-        Row("Barcode", _barcode);
+        Row("Barcode", _barcode, _lookup);
+        _online.Location = new Point(170, y - 8); _online.MaximumSize = new Size(450, 0); Controls.Add(_online); y += 22;
+        _lookup.Click += (_, _) => _ = LookupAsync();
         Row("Name *", _name);
         Row("Brand", _brand);
         Row("Pack size", _net, _unit);
@@ -55,12 +63,52 @@ sealed class NewItemForm : Form
         Controls.AddRange([_error, ok, cancel]);
         _loose.CheckedChanged += (_, _) => { if (_loose.Checked) { _unit.SelectedItem = "kg"; _net.Text = "1"; } };
         _order = [_barcode, _name, _brand, _net, _unit, _gst, _hsn, _loose, _plu, _pack];
-        Shown += (_, _) => { var first = _name.Text.Length == 0 ? _name : _brand; first.Focus(); };
+        Shown += (_, _) =>
+        {
+            var first = _name.Text.Length == 0 ? _name : _brand; first.Focus();
+            if (_autoLookup && _name.Text.Length == 0 && IsBarcode(_barcode.Text)) Pending = LookupAsync();
+        };
+        FormClosed += (_, _) => _closing.Cancel();
+    }
+
+    static bool IsBarcode(string s) => s.Trim() is { Length: >= 8 and <= 14 } t && t.All(char.IsAsciiDigit);
+
+    /// <summary>The lookup in progress (the screen check waits on it).</summary>
+    internal Task? Pending { get; private set; }
+
+    /// <summary>
+    /// Asks Open Food Facts about the barcode (only the number is sent) and fills the boxes that are still empty:
+    /// name, brand, pack size. What was typed is never overwritten; the result is a suggestion to check against the pack.
+    /// </summary>
+    async Task LookupAsync()
+    {
+        if (!IsBarcode(_barcode.Text)) { _online.ForeColor = Ui.Bad; _online.Text = "Scan the full barcode first (8 to 14 digits)."; _barcode.Focus(); return; }
+        _lookup.Enabled = false;
+        _online.ForeColor = Ui.Muted; _online.Text = $"Looking up {_barcode.Text.Trim()} on {ProductLookup.Source} ...";
+        LookupResult r;
+        try { r = await ProductLookup.FindAsync(_barcode.Text, _closing.Token); }
+        catch (OperationCanceledException) { return; }                       // the box was closed
+        catch (Exception ex) { r = new LookupResult(null, "Lookup failed: " + ex.Message); }
+        if (IsDisposed) return;
+        _lookup.Enabled = true;
+        _online.Text = r.Message;
+        _online.ForeColor = r.Info != null ? Ui.Good : Ui.Muted;
+        if (r.Info is not { } i) return;
+        bool filledName = false;
+        if (_name.Text.Trim().Length == 0) { _name.Text = i.Name; filledName = true; }
+        if (_brand.Text.Trim().Length == 0 && i.Brand != null) _brand.Text = i.Brand;
+        if (_net.Text.Trim().Length == 0 && i.NetQty != null && i.Unit != null)
+        {
+            _net.Text = i.NetQty.Value.ToString("0.###");
+            _unit.SelectedItem = i.Unit;
+        }
+        if (filledName && (ActiveControl == _name || ActiveControl == _brand)) { _name.Focus(); _name.SelectAll(); }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
     {
         if (key == Keys.F8) { Save(); return true; }
+        if (key == Keys.F6) { _ = LookupAsync(); return true; }
         if (key == Keys.Enter)
         {
             int at = Array.IndexOf(_order, ActiveControl);
@@ -72,6 +120,7 @@ sealed class NewItemForm : Form
     }
 
     internal void FillForTest(string name, double pack = 1) { _name.Text = name; _pack.Text = pack.ToString(); Save(); }
+    internal string SnapshotForTest() => $"{_name.Text} | {_brand.Text} | {_net.Text} {_unit.SelectedItem} | {_online.Text}";
 
     void Save()
     {

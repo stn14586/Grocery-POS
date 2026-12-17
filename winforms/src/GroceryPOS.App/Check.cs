@@ -14,6 +14,7 @@ static class Check
         Directory.CreateDirectory(folder);
         foreach (var f in Directory.GetFiles(folder, "pos.db*")) File.Delete(f);
         Environment.SetEnvironmentVariable("POS_DATA_DIR", folder);
+        ProductLookup.Handler = new FakeLookup();          // the check never asks the real internet
         var log = new List<string>();
         int bad = 0;
         void Expect(string what, bool ok, string got) { log.Add($"{(ok ? "OK  " : "BAD ")} {what}: {got}"); if (!ok) bad++; }
@@ -281,6 +282,21 @@ static class Check
         Shot(ex, Path.Combine(folder, "expenses.png"));
         ex.Close();
         auto.Stop();
+
+        // ---------------------------------------------------------------- online barcode lookup in the New item box (a fake reply, no internet)
+        var nb = new NewItemForm("8901030865237", null) { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        nb.Show(); Pump();
+        for (int i = 0; i < 50 && nb.Pending is { IsCompleted: false }; i++) Pump();
+        Pump();
+        Expect("a new barcode fills name, brand and pack size from the lookup", nb.SnapshotForTest().StartsWith("Kissan Tomato Ketchup 1.2kg | Kissan | 1.2 kg | Found"), nb.SnapshotForTest());
+        Shot(nb, Path.Combine(folder, "new-item-lookup.png"));
+        nb.Close();
+        var nb2 = new NewItemForm("8901058851427", null) { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        nb2.Show(); Pump();
+        for (int i = 0; i < 50 && nb2.Pending is { IsCompleted: false }; i++) Pump();
+        Pump();
+        Expect("a barcode not listed leaves the boxes empty and says so", nb2.SnapshotForTest().StartsWith(" |  |  g | Not listed"), nb2.SnapshotForTest());
+        nb2.Close();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;
@@ -294,4 +310,13 @@ static class Check
         c.DrawToBitmap(bmp, new Rectangle(0, 0, c.Width, c.Height));
         bmp.Save(file);
     }
+}
+
+/// <summary>Open Food Facts for the screen check: one known product, everything else "not found".</summary>
+sealed class FakeLookup : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+        Task.FromResult(r.RequestUri!.AbsolutePath.Contains("8901030865237")
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""{"product":{"brands":"kissan","product_name":"Tomato Ketchup","product_quantity":1200,"product_quantity_unit":"g"},"status":1}""") }
+            : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("""{"status":0}""") });
 }
