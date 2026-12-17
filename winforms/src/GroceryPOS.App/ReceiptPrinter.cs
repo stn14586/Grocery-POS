@@ -53,14 +53,18 @@ static class ReceiptPrinter
         return Draw(g, cfg, s, duplicate);
     }
 
+    /// <summary>True when the text has Tamil letters (U+0B80 - U+0BFF): those lines print in Nirmala UI.</summary>
+    internal static bool HasTamil(string t) => t.Any(ch => ch is >= '\u0B80' and <= '\u0BFF');
+
     static float Draw(Graphics g, Dictionary<string, string> cfg, SaleDetail s, bool duplicate)
     {
         var (W, Cols) = Size(cfg);
         g.PageUnit = GraphicsUnit.Inch;
         g.PageScale = 0.01f;
-        using var mono = new Font("Consolas", 8f, FontStyle.Regular, GraphicsUnit.Point);
-        using var bold = new Font("Consolas", 8f, FontStyle.Bold, GraphicsUnit.Point);
-        using var big = new Font("Consolas", 12f, FontStyle.Bold, GraphicsUnit.Point);
+        float pt = Cols == 32 ? 7.2f : 8f;          // 58 mm paper: 32 Consolas letters must fit in 48 mm
+        using var mono = new Font("Consolas", pt, FontStyle.Regular, GraphicsUnit.Point);
+        using var bold = new Font("Consolas", pt, FontStyle.Bold, GraphicsUnit.Point);
+        using var big = new Font("Consolas", Cols == 32 ? 10.5f : 12f, FontStyle.Bold, GraphicsUnit.Point);
         using var title = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Point);
         using var center = new StringFormat { Alignment = StringAlignment.Center };
         using var left = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.MeasureTrailingSpaces };
@@ -69,8 +73,10 @@ static class ReceiptPrinter
         void Text(string t, Font f, bool centered = false)
         {
             if (t.Length == 0) return;
-            g.DrawString(t, f, Brushes.Black, new RectangleF(0, y, W, 400), centered ? center : left);
-            y += g.MeasureString(t, f, (int)W, centered ? center : left).Height;
+            using var tamil = HasTamil(t) ? new Font("Nirmala UI", f.SizeInPoints, f.Style, GraphicsUnit.Point) : null;   // Consolas has no Tamil letters
+            var font = tamil ?? f;
+            g.DrawString(t, font, Brushes.Black, new RectangleF(0, y, W, 400), centered ? center : left);
+            y += g.MeasureString(t, font, (int)W, centered ? center : left).Height;
         }
         void Rule() => Text(new string('-', Cols), mono);
         string LR(string l, string r, int cols) => l.Length + r.Length >= cols ? l + " " + r : l + r.PadLeft(cols - l.Length);

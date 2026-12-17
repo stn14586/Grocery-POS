@@ -68,7 +68,7 @@ sealed class QuickItemForm : Form
             if (existing == null && _barcode is { Length: >= 8 } && _barcode.All(char.IsAsciiDigit) && LookupOn()) Pending = LookupAsync();
             else if (existing == null) Note("Type the name, or press F6 and say it (Windows voice typing).", Ui.Muted);
         };
-        FormClosed += (_, _) => _closing.Cancel();
+        FormClosed += (_, _) => { _closing.Cancel(); _mic?.Dispose(); };
     }
 
     static bool LookupOn()
@@ -100,11 +100,46 @@ sealed class QuickItemForm : Form
     void Speak()
     {
         if (_existing != null) return;
+        if (_mic?.Recording == true) { _mic.Stop(); return; }
         _name.Focus();
         _name.SelectAll();                       // what is said replaces the box
+        string key = "";
+        try { using var con = Db.Connect(); key = Db.Settings(con).GetValueOrDefault("google_speech_key", "").Trim(); } catch { }
+        if (key.Length > 0) { _ = GoogleSpeakAsync(key); return; }
         Note("Speak now (Windows voice typing). Then check the name and press Enter.", Ui.Brand);
         PressWinH();
     }
+
+    MicRecorder? _mic;
+
+    /// <summary>F6 with a Google key: the name said in Tamil or English comes back written (Tamil script or English).</summary>
+    async Task GoogleSpeakAsync(string key)
+    {
+        try
+        {
+            _mic?.Dispose();
+            _mic = new MicRecorder();
+            var rec = _mic.RecordAsync();
+            Note("LISTENING (Google, Tamil / English) - say the product name", Ui.Brand);
+            var pcm = await rec;
+            if (pcm.Length == 0) { Note("Heard nothing - press F6 and say the name", Ui.Bad); return; }
+            Note("Recognising ...", Ui.Muted);
+            await HeardFromGoogleAsync(pcm, key);
+        }
+        catch (Exception ex) { if (!IsDisposed) Note("Voice: " + ex.Message, Ui.Bad); }
+    }
+
+    async Task HeardFromGoogleAsync(byte[] pcm, string key)
+    {
+        var heard = await GoogleSpeech.RecognizeAsync(pcm, key, null, _closing.Token);
+        if (IsDisposed) return;
+        if (heard.Text == null) { Note(heard.Message, Ui.Bad); return; }
+        _name.Text = Tidy(heard.Text);
+        _name.Focus(); _name.SelectionStart = _name.Text.Length;
+        Note("Heard - correct it if needed, then Enter.", Ui.Good);
+    }
+
+    internal Task GoogleFromPcmForTest(byte[] pcm, string key) => HeardFromGoogleAsync(pcm, key);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);

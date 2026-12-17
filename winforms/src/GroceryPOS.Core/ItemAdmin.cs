@@ -180,6 +180,7 @@ public static class ShopSettings
                 case "bill_prefix" when v.Length is 0 or > 4 || !v.All(char.IsAsciiLetterOrDigit): throw new PosException("Bill prefix: 1 to 4 letters or digits");
                 case "shop_gstin" when v.Length > 0 && v.Length != 15: throw new PosException("GSTIN has 15 characters (or leave it empty)");
                 case "shop_gstin": v = v.ToUpperInvariant(); break;
+                case "google_speech_key" when v.Length > 120 || v.Any(char.IsWhiteSpace): throw new PosException("Google speech key: paste it without spaces");
             }
             if (now.GetValueOrDefault(k) != v) clean[k] = v;
         }

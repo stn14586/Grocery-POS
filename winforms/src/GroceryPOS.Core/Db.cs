@@ -26,6 +26,7 @@ public static class Db
         ["printer_name"] = "",          // WinForms app: empty = Windows default printer
         ["print_on_save"] = "1",        // WinForms app: 1 = print the bill when it is saved (0 = only F7, like vvmbill)
         ["online_lookup"] = "1",        // WinForms app: 1 = a new barcode is looked up on Open Food Facts (only the number is sent)
+        ["google_speech_key"] = "",     // WinForms app: the shop's own Google Cloud API key; set = F6 voice uses Google (Tamil + English)
     };
 
     /// <summary>All settings as a dictionary (missing keys fall back to the defaults).</summary>

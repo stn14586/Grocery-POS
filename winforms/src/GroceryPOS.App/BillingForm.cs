@@ -63,7 +63,7 @@ sealed class BillingForm : Form
         _tick.Tick += (_, _) => _clock.Text = DateTime.Now.ToString("dd-MM-yyyy  hh:mm:ss tt");
         _tick.Start();
         Shown += (_, _) => { RefreshLastBills(); GoNewRow(); };
-        FormClosed += (_, _) => _voice?.Dispose();
+        FormClosed += (_, _) => { _voice?.Dispose(); _mic?.Dispose(); };
         RefreshAll();
     }
 
@@ -602,7 +602,6 @@ sealed class BillingForm : Form
         return false;
     }
 
-
     // ------------------------------------------------------------------ voice search (F6)
 
     VoiceSearch? _voice;
@@ -611,6 +610,7 @@ sealed class BillingForm : Form
     void StartVoice()
     {
         if (_voice?.Listening == true) { _voice.Stop(); return; }
+        if (_mic?.Recording == true) { _mic.Stop(); return; }
         _finder.Visible = false;
         if (_grid.CurrentCell is { } cc && IsNewRow(cc.RowIndex) && S.Pending != null)
         {
@@ -622,6 +622,7 @@ sealed class BillingForm : Form
         else if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
         try
         {
+            if (GoogleKey() is { Length: > 0 } key) { _ = GoogleListenAsync(key); return; }
             if (_voice == null)
             {
                 Hint("Getting voice search ready ...", Ui.Muted); Refresh();
@@ -634,6 +635,36 @@ sealed class BillingForm : Form
         catch (Exception ex) { Bad("Voice search: " + ex.Message); GoNewRow(); }
     }
 
+    MicRecorder? _mic;
+    string GoogleKey() { try { using var con = Db.Connect(); return Db.Settings(con).GetValueOrDefault("google_speech_key", "").Trim(); } catch { return ""; } }
+
+    /// <summary>F6 with a Google key: record the name, Google turns it into Tamil or English text, then it is searched as if typed.</summary>
+    async Task GoogleListenAsync(string key)
+    {
+        try
+        {
+            _mic?.Dispose();
+            _mic = new MicRecorder();
+            var rec = _mic.RecordAsync();
+            Hint("LISTENING (Google, Tamil / English) - say the item name   (F6 again = stop)", Ui.Brand);
+            var pcm = await rec;
+            await GoogleRecogniseAsync(pcm, key);
+        }
+        catch (Exception ex) { if (!IsDisposed) { Bad("Voice search: " + ex.Message); GoNewRow(); } }
+    }
+
+    async Task GoogleRecogniseAsync(byte[] pcm, string key)
+    {
+        if (pcm.Length == 0) { OnHeard(null, 0, "Heard nothing - press F6 and say the item name"); return; }
+        Hint("Recognising ...", Ui.Muted);
+        List<string> names;
+        using (var con = Db.Connect()) names = Db.Rows(con, "SELECT name FROM items WHERE active=1 ORDER BY id DESC LIMIT 500").Select(r => (string)r["name"]!).ToList();
+        var heard = await GoogleSpeech.RecognizeAsync(pcm, key, names);
+        if (IsDisposed) return;
+        OnHeard(heard.Text, 1f, heard.Message);
+    }
+
+    internal Task GoogleFromPcmForTest(byte[] pcm, string key) => GoogleRecogniseAsync(pcm, key);
     void OnHeard(string? phrase, float confidence, string why)
     {
         if (IsDisposed) return;

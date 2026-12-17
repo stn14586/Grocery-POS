@@ -375,6 +375,30 @@ static class Check
         Expect("a doubtful hearing adds nothing", form.LineCount == 1 || form.Snapshot().Contains("pending=Lifebuoy"), form.Snapshot());
         form.ClearForTest();
         Expect("a spoken name is tidied: spaces and the full stop voice typing adds", QuickItemForm.Tidy("  Oral-B   Toothbrush. ") == "Oral-B Toothbrush", QuickItemForm.Tidy("  Oral-B   Toothbrush. "));
+        // Google speech (Tamil / English) with the shop's key: a fake Google answers in Tamil; the Tamil-named item is found
+        using (var con = Db.Connect()) Items.CreateAtCounter(con, "சீரக பொடி 50g", "8906002082223", 40, 38, 30);
+        GoogleSpeech.Handler = new FakeGoogle("சீரக பொடி");
+        form.ClearForTest(); Pump();
+        form.GoogleFromPcmForTest(new byte[32000], "test-key").Wait(5000); Pump();
+        Expect("Google hears Tamil: the Tamil-named item waits for its qty", form.Snapshot().Contains("pending=சீரக பொடி 50g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        Step(null);
+        using (var con = Db.Connect())
+        {
+            var it = Scan.Code(con, "8906002082223");
+            var bill = new BillDraft { Lines = { BillLine.From(it, it.Options[0], 2) } };
+            var saved = Sales.Save(con, bill, Payment.AllCash(76));
+            using var tpic = ReceiptPrinter.Preview(Db.Settings(con), Sales.Load(con, saved.Id), false);
+            tpic.Save(Path.Combine(folder, "receipt-tamil.png"));
+            Expect("a Tamil name on the bill prints in the Tamil font", ReceiptPrinter.HasTamil(Sales.Load(con, saved.Id).Lines[0].Name), "receipt-tamil.png");
+        }
+        var qn = new QuickItemForm("8906002082230") { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        qn.Show(); Pump();
+        GoogleSpeech.Handler = new FakeGoogle("Oral-B toothbrush.");
+        qn.GoogleFromPcmForTest(new byte[32000], "test-key").Wait(5000); Pump();
+        Expect("Google writes a spoken English name into the New item box", qn.SnapshotForTest().StartsWith("Oral-B toothbrush |"), qn.SnapshotForTest());
+        qn.Close();
+        GoogleSpeech.Handler = null;
+        form.ClearForTest();
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;
@@ -397,4 +421,14 @@ sealed class FakeLookup : HttpMessageHandler
         Task.FromResult(r.RequestUri!.AbsolutePath.Contains("8901030865237")
             ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""{"product":{"brands":"kissan","product_name":"Tomato Ketchup","product_quantity":1200,"product_quantity_unit":"g"},"status":1}""") }
             : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("""{"status":0}""") });
+}
+
+/// <summary>Google speech for the screen check: always hears the given words.</summary>
+sealed class FakeGoogle(string words) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+        Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { results = new[] { new { alternatives = new[] { new { transcript = words } } } } }))
+        });
 }

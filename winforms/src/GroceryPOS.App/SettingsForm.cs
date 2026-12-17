@@ -18,6 +18,7 @@ sealed class SettingsForm : Form
     readonly CheckBox _printOnSave = new() { Text = "Print the bill when it is saved (off = only F7)", AutoSize = true, Font = Ui.F(11) };
     readonly CheckBox _negative = new() { Text = "Allow billing when stock shows zero", AutoSize = true, Font = Ui.F(11) };
     readonly CheckBox _online = new() { Text = "Look up new barcodes online (Open Food Facts; only the barcode number is sent)", AutoSize = true, Font = Ui.F(11) };
+    readonly TextBox _gkey = Ui.Box(12, 300);
     readonly Label _msg = Ui.Label("", 11, FontStyle.Bold, Ui.Muted);
     readonly List<Control> _order = new();
     const string DefaultPrinter = "(Windows default printer)";
@@ -28,7 +29,7 @@ sealed class SettingsForm : Form
     {
         Text = "Settings"; ClientSize = new Size(930, 700); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
         BackColor = Color.White; KeyPreview = true; Font = Ui.F(11);
-        _pin.UseSystemPasswordChar = _pin2.UseSystemPasswordChar = true;
+        _pin.UseSystemPasswordChar = _pin2.UseSystemPasswordChar = _gkey.UseSystemPasswordChar = true;
         _width.Items.AddRange(["80", "58"]);
         _printer.Items.Add(DefaultPrinter);
         try { foreach (string p in PrinterSettings.InstalledPrinters) _printer.Items.Add(p); } catch { }
@@ -60,6 +61,7 @@ sealed class SettingsForm : Form
         Row("Warn of expiry, days ahead", _expiry);
         Row("", _negative);
         Row("", _online);
+        Row("Google speech key", _gkey, Ui.Label("Tamil + English voice (F6); empty = offline English", 9, FontStyle.Regular, Ui.Muted));
         Row("New owner PIN", _pin, Ui.Label("again", 10, FontStyle.Bold, Ui.Muted), _pin2, Ui.Label("empty = keep", 9, FontStyle.Regular, Ui.Muted));
 
         var save = Ui.Button("SAVE  (F8)", Ui.Good, 170, 44); save.Location = new Point(28, y + 10); save.Click += (_, _) => Save();
@@ -87,6 +89,7 @@ sealed class SettingsForm : Form
         _printOnSave.Checked = s.GetValueOrDefault("print_on_save", "1") == "1";
         _negative.Checked = s["allow_negative_stock"] == "1";
         _online.Checked = s.GetValueOrDefault("online_lookup", "1") == "1";
+        _gkey.Text = s.GetValueOrDefault("google_speech_key", "");
     }
 
     Dictionary<string, string> Values() => new()
@@ -95,7 +98,7 @@ sealed class SettingsForm : Form
         ["upi_id"] = _upi.Text, ["receipt_footer"] = _footer.Text, ["bill_prefix"] = _prefix.Text, ["expiry_alert_days"] = _expiry.Text,
         ["printer_name"] = (string?)_printer.SelectedItem is { } p && p != DefaultPrinter ? p : "",
         ["receipt_width_mm"] = (string?)_width.SelectedItem ?? "80",
-        ["print_on_save"] = _printOnSave.Checked ? "1" : "0", ["allow_negative_stock"] = _negative.Checked ? "1" : "0", ["online_lookup"] = _online.Checked ? "1" : "0", ["owner_pin"] = _pin.Text,
+        ["print_on_save"] = _printOnSave.Checked ? "1" : "0", ["allow_negative_stock"] = _negative.Checked ? "1" : "0", ["online_lookup"] = _online.Checked ? "1" : "0", ["google_speech_key"] = _gkey.Text, ["owner_pin"] = _pin.Text,
     };
 
     protected override bool ProcessCmdKey(ref Message msg, Keys key)
