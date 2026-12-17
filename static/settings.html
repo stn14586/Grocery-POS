@@ -24,10 +24,12 @@
   <label>Allow billing when stock shows zero <select data-k="allow_negative_stock"><option value="1">Yes (recommended at start)</option><option value="0">No, block it</option></select></label>
  </section>
  <section class="panel grid" style="grid-template-columns:1fr 1fr">
-  <h2 style="grid-column:1/3">Owner's phone view</h2>
+  <h2 style="grid-column:1/3">Owner's phone &amp; Android app</h2>
   <label>Owner PIN <input data-k="owner_pin" type="password" placeholder="type to change"></label>
   <label>Other devices on Wi-Fi can open <select data-k="lan_owner_only"><option value="1">Owner view only (safe)</option><option value="0">Everything</option></select></label>
-  <p class="small muted" style="grid-column:1/3">On the owner's phone, connect to the shop Wi-Fi and open <b id="ownerUrl">http://&lt;this-PC-IP&gt;:8765/owner</b>. Find this PC's IP with <code>ipconfig</code> on Windows.</p>
+  <label>Android app can make bills <select data-k="phone_billing"><option value="1">Yes (needs the owner PIN)</option><option value="0">No, owner view only</option></select></label>
+  <p class="small muted" style="grid-column:1/3">Connect the phone to the shop Wi-Fi. In the VSV Bill Android app, type this PC address: <b id="pcAddr">checking…</b><br>
+   Or open <b id="ownerUrl">http://&lt;this-PC-IP&gt;:8765/owner</b> in the phone browser for the owner view only.</p>
  </section>
  <div class="row" style="justify-content:space-between">
   <span class="small muted" id="ver"></span>
@@ -42,6 +44,9 @@ nav("/settings");
   $$("[data-k]").forEach(el => { if (el.dataset.k in s) el.value = s[el.dataset.k]; });
   const v = await api("/api/version");
   $("#ver").textContent = `Version ${v.version} · data folder: ${v.data_dir}`;
+  const lan = await api("/api/lan-address");
+  $("#pcAddr").textContent = lan.ips.length ? lan.ips.map(ip => `${ip}:${lan.port}`).join("  or  ") : "not on Wi-Fi/LAN (run ipconfig)";
+  if (lan.ips.length) $("#ownerUrl").textContent = `http://${lan.ips[0]}:${lan.port}/owner`;
 })();
 $("#save").onclick = async () => {
   const body = {}; $$("[data-k]").forEach(el => body[el.dataset.k] = el.value);

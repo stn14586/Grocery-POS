@@ -120,6 +120,7 @@ DEFAULT_SETTINGS = {
     "expiry_alert_days": "30",
     "allow_negative_stock": "1",
     "lan_owner_only": "1",       # other PCs/phones may only open the owner page
+    "phone_billing": "1",        # Android app may make bills (needs the owner PIN)
 }
 
 

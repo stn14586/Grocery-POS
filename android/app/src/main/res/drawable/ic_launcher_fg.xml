@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A white receipt with barcode bars, on the brand green background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,28h36v50l-6,-4l-6,4l-6,-4l-6,4l-6,-4l-6,4z" />
+    <path android:fillColor="#0F5132"
+        android:pathData="M41,38h3v20h-3z M46,38h1.5v20h-1.5z M49.5,38h3v20h-3z M54.5,38h1.5v20h-1.5z M58,38h4v20h-4z M64,38h1.5v20h-1.5z M67,38h1.5v20h-1.5z" />
+</vector>

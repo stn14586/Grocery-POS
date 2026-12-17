@@ -140,7 +140,18 @@ def scan(con, raw: str) -> dict:
         if not item:
             raise POSError(f"Unknown code {code}", 404)
 
-    item = dict(item)
+    return _bill_line(con, dict(item), qty, pack)
+
+
+def scan_item(con, item_id: int) -> dict:
+    """Same result as scan(), for an item picked from a name search (phone app)."""
+    item = con.execute("SELECT * FROM items WHERE id=? AND active=1", (item_id,)).fetchone()
+    if not item:
+        raise POSError("Item not found", 404)
+    return _bill_line(con, dict(item), 1.0, 1.0)
+
+
+def _bill_line(con, item: dict, qty: float, pack: float) -> dict:
     options = _price_options(con, item["id"])
     if not options:
         raise POSError(f"{item['name']} has no price yet - enter it in Purchase first", 409)

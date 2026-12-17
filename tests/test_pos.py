@@ -124,3 +124,40 @@ def test_billing_item_table(c):
     assert {"unit", "net_qty", "gst_rate"} <= line.keys()
     for o in [r["line"]] if "line" in r else r["options"]:
         assert o["price"] <= o["mrp"]
+
+
+def test_phone_billing_api(c):
+    # The Android app reaches only /m and the PIN-protected /api/owner/ API from the shop Wi-Fi.
+    phone = TestClient(app, client=("192.168.1.50", 5000))
+    pin = {"X-PIN": "1234"}
+    assert phone.get("/m").status_code == 200
+    assert phone.get("/api/owner/scan", params={"code": "8906002082506"}).status_code == 401
+    assert phone.get("/api/owner/info", headers=pin).json()["phone_billing"] is True
+    # two MRPs in stock -> picker, same as the counter
+    r = phone.get("/api/owner/scan", params={"code": "8906038500180"}, headers=pin).json()
+    assert r["status"] == "choose"
+    # misread EAN is refused
+    assert phone.get("/api/owner/scan", params={"code": "8906038500181"}, headers=pin).status_code == 422
+    # scale label (starts with 2) carries the weight
+    r = phone.get("/api/owner/scan", params={"code": "2100101005008"}, headers=pin).json()
+    assert r["line"]["qty"] == 0.5
+    # pick by name search -> by item id
+    hit = phone.get("/api/owner/items", params={"q": "Karich"}, headers=pin).json()[0]
+    line = phone.get("/api/owner/scan", params={"item_id": hit["id"]}, headers=pin).json()["line"]
+    # never above MRP
+    bad = phone.post("/api/owner/sales", json={"lines": [{**line, "price": line["mrp"] + 1}]}, headers=pin)
+    assert bad.status_code == 400 and "above MRP" in bad.json()["error"]
+    r = phone.post("/api/owner/sales", json={"lines": [line], "payment_mode": "UPI"}, headers=pin).json()
+    d = phone.get(f"/api/owner/sales/{r['sale_id']}", headers=pin).json()
+    assert d["bill_no"] == r["bill_no"] and d["customer"] == "Phone"
+    # the normal billing API stays closed to other devices
+    assert phone.post("/api/sales", json={"lines": [line]}).status_code == 403
+    # owner can switch phone billing off
+    c.post("/api/settings", json={"phone_billing": "0"})
+    assert phone.get("/api/owner/scan", params={"code": "8906002082506"}, headers=pin).status_code == 403
+    c.post("/api/settings", json={"phone_billing": "1"})
+
+
+def test_lan_address(c):
+    r = c.get("/api/lan-address").json()
+    assert r["port"] == 8765 and isinstance(r["ips"], list)

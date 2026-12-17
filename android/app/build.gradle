@@ -1,0 +1,52 @@
+plugins {
+    id "com.android.application"
+}
+
+// CI sets the version name from the tag (v0.3.0 -> 0.3.0) and the version code from the
+// build number, which only goes up, so every new APK installs over the old one.
+def appVersion = System.getenv("VSV_VERSION") ?: "0.0.1"
+def appVersionCode = (System.getenv("VSV_VERSION_CODE") ?: "1").toInteger()
+def ks = System.getenv("VSV_KEYSTORE")
+
+android {
+    namespace "com.vsv.bill"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.vsv.bill"
+        minSdk 26
+        targetSdk 35
+        versionCode appVersionCode
+        versionName appVersion
+    }
+
+    signingConfigs {
+        // The same key must sign every APK, or Android refuses to update the installed app.
+        // CI writes it from the repository secrets; without them the debug key is used.
+        if (ks) {
+            release {
+                storeFile file(ks)
+                storePassword System.getenv("VSV_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("VSV_KEY_ALIAS") ?: "vsv"
+                keyPassword System.getenv("VSV_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Google code scanner: camera barcode scanning without the camera permission.
+    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"
+}

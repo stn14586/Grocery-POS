@@ -14,3 +14,4 @@ pytest -q
 
 - [Requirements](docs/REQUIREMENTS.md)
 - [Developer guide: cloud testing, installer, shop setup](docs/GUIDE.md)
+- [VSV Bill Android app](docs/ANDROID.md)
