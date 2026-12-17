@@ -66,7 +66,7 @@ sealed class QuickItemForm : Form
         {
             _order[0].Focus();
             if (existing == null && _barcode is { Length: >= 8 } && _barcode.All(char.IsAsciiDigit) && LookupOn()) Pending = LookupAsync();
-            else if (existing == null) Note("Type the name, or press F6 and say it (Windows voice typing).", Ui.Muted);
+            else if (existing == null) Note("Type the name (F6 = say it, with the Google speech key in Settings).", Ui.Muted);
         };
         FormClosed += (_, _) => { _closing.Cancel(); _mic?.Dispose(); };
     }
@@ -106,8 +106,7 @@ sealed class QuickItemForm : Form
         string key = "";
         try { using var con = Db.Connect(); key = Db.Settings(con).GetValueOrDefault("google_speech_key", "").Trim(); } catch { }
         if (key.Length > 0) { _ = GoogleSpeakAsync(key); return; }
-        Note("Speak now (Windows voice typing). Then check the name and press Enter.", Ui.Brand);
-        PressWinH();
+        Note("Speaking a new name needs the Google speech key in Settings (F12). Type the name for now.", Ui.Warn);
     }
 
     MicRecorder? _mic;
@@ -140,17 +139,6 @@ sealed class QuickItemForm : Form
     }
 
     internal Task GoogleFromPcmForTest(byte[] pcm, string key) => HeardFromGoogleAsync(pcm, key);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-    const byte VK_LWIN = 0x5B, VK_H = 0x48; const uint KEYUP = 0x2;
-    static void PressWinH()
-    {
-        keybd_event(VK_LWIN, 0, 0, UIntPtr.Zero);
-        keybd_event(VK_H, 0, 0, UIntPtr.Zero);
-        keybd_event(VK_H, 0, KEYUP, UIntPtr.Zero);
-        keybd_event(VK_LWIN, 0, KEYUP, UIntPtr.Zero);
-    }
 
     /// <summary>A spoken name as a shelf name: spaces tidied, the full stop voice typing adds dropped.</summary>
     internal static string Tidy(string text) => string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.', ' ');
