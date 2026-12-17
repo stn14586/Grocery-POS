@@ -1,9 +1,0 @@
-{
-  "name": "Grocery POS (cloud test)",
-  "image": "mcr.microsoft.com/devcontainers/python:3.12",
-  "postCreateCommand": "pip install -r requirements.txt pytest httpx",
-  "postStartCommand": "nohup python run.py --demo --no-browser > /tmp/pos.log 2>&1 &",
-  "containerEnv": { "POS_DATA_DIR": "/workspaces/pos-data", "POS_TRUST_ALL": "1" },
-  "forwardPorts": [8765],
-  "portsAttributes": { "8765": { "label": "Grocery POS", "onAutoForward": "openBrowser" } }
-}
