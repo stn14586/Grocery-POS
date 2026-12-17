@@ -371,6 +371,17 @@ sealed class BillingForm : Form
             Hint($"{line.Name}   {line.Qty:0.000} kg  x  Rs {Ui.Rs(line.Price)}  =  Rs {Ui.Rs(line.Amount)}");
             return;
         }
+        // the same pack at the same price is already on the bill: count it on that line (no second row), cursor in its Qty
+        // with the new total, so typing replaces the total and Enter goes on. Loose items never join.
+        if (IsNewRow(r) && !line.SoldByWeight && Bill.Lines.FindIndex(l => l.SameAs(line)) is var at and >= 0)
+        {
+            var same = Bill.Lines[at];
+            same.Qty += line.Qty;
+            RefreshAll();
+            BeginEditAt(at, CQty, Qty.Text(same.Qty, false));
+            Hint($"{same.Name} scanned again: now {Qty.Text(same.Qty, false)}  (type to change, Enter = next item)");
+            return;
+        }
         if (IsNewRow(r))
         {
             S.Pending = line;

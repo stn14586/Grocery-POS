@@ -67,8 +67,13 @@ static class Check
         Expect("scan puts Salt on the new row, cursor in Qty", form.Snapshot().Contains("pending=Tata Salt 1kg") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
         Step(null);        // Enter on the 1 filled in
         Expect("Enter = qty 1", form.Snapshot().StartsWith("Tata Salt 1kgx1@26.00 ||"), form.Snapshot());
-        Step("8901058851427"); Step("3");          // typed over the 1
-        Expect("same barcode adds to its line", form.Snapshot().StartsWith("Tata Salt 1kgx4@26.00 ||"), form.Snapshot());
+        Step("8901058851427");
+        Expect("same barcode again: no new row, its own line shows 2 in Qty", form.LineCount == 1 && form.Snapshot().StartsWith("Tata Salt 1kgx2@26.00 ||")
+               && form.Snapshot().Contains("pending= cell=0,3 edit=True"), form.Snapshot());
+        Step("8901058851427");     // scanned while the cursor is in that line's Qty
+        Expect("a third scan: 3 on the same line", form.LineCount == 1 && form.Snapshot().StartsWith("Tata Salt 1kgx3@26.00 ||") && form.Snapshot().Contains("cell=0,3 edit=True"), form.Snapshot());
+        Step("4");                 // typed over the 3: the total
+        Expect("typing replaces the total; then a new row", form.Snapshot().StartsWith("Tata Salt 1kgx4@26.00 ||") && form.Snapshot().Contains("cell=1,1"), form.Snapshot());
         Step("onion"); Pump();
         Expect("letters open the finder; Enter takes the item, loose qty box empty", form.Snapshot().Contains("pending=Onion (loose)"), form.Snapshot());
         Step("500");
@@ -78,7 +83,8 @@ static class Check
         Expect("scale label added at once (1.25 kg, own line)", form.Snapshot().Contains("Onion (loose)x1.25@35.00") && form.LineCount == 3, form.Snapshot());
         Step("96385074");
         Step("8901058851427");     // the scanner fires while the cursor is in the soap's Qty
-        Expect("scan into Qty keeps qty 1 and takes the new code", form.Snapshot().Contains("(pack of 4)x1@152.00") && form.Snapshot().Contains("pending=Tata Salt"), form.Snapshot());
+        Expect("scan into Qty keeps soap 1; Salt counted on its own line, cursor there", form.Snapshot().Contains("(pack of 4)x1@152.00")
+               && form.Snapshot().StartsWith("Tata Salt 1kgx5@26.00") && form.Snapshot().Contains("cell=0,3 edit=True"), form.Snapshot());
         Step(null);
         Expect("Salt joins its line again", form.Snapshot().StartsWith("Tata Salt 1kgx5@26.00 |"), form.Snapshot());
         Step("2*96385074"); Step(null);
@@ -87,8 +93,8 @@ static class Check
         Expect("two MRPs: picker, Rs 95 batch chosen", form.Snapshot().Contains("Red Label Tea 250gx1@95.00"), form.Snapshot());
         Step("8901058851428");
         Expect("misread barcode refused, nothing added", form.LineCount == 5 && form.Snapshot().Contains("pending= "), form.Snapshot());
-        Step("8901058851427"); Step("0");
-        Expect("qty 0 refused, line not added", form.LineCount == 5 && form.Snapshot().Contains("pending=Tata Salt"), form.Snapshot());
+        Step("42"); Step("0");
+        Expect("weight 0 refused, line not added", form.LineCount == 5 && form.Snapshot().Contains("pending=Onion"), form.Snapshot());
         form.EscapeForTest(); Pump();
         Expect("Esc drops the half-typed line", form.LineCount == 5 && form.Snapshot().Contains("pending= "), form.Snapshot());
         Pump();
