@@ -582,34 +582,24 @@ sealed class BillingForm : Form
     bool NewItemAtCounter(string code)
     {
         if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
-        Hint($"New product {code}: type its name (F8 saves), then its price", Ui.Warn);
-        using var f = new NewItemForm(code, null);
-        if (f.ShowDialog(this) == DialogResult.OK && f.ItemId != null) return true;
+        Hint($"New product {code}: name, MRP, selling price, purchase price (Enter to the next, F6 = speak the name)", Ui.Warn);
+        using var f = new QuickItemForm(code);
+        if (f.ShowDialog(this) == DialogResult.OK && f.ItemId != null) { Hint(""); return true; }
         Hint($"{code}: not added (no new item made)", Ui.Warn);
         return false;
     }
 
     /// <summary>
-    /// An item with no price yet (made in Items / Purchase, no purchase saved): ask its MRP and selling price here, so
-    /// billing goes on. Stock starts at 0; the next Purchase brings the real stock and cost. False = not given (Esc).
+    /// An item with no price yet (made in Items / Purchase, no purchase saved): MRP, selling price and purchase price
+    /// asked here in the short box, so billing goes on. Stock starts at 0; the next Purchase brings the real stock.
     /// </summary>
     bool PriceAtCounter(ItemInfo item)
     {
         if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
-        var per = item.SoldByWeight ? " per kg" : " for one piece";
-        while (true)
-        {
-            var m = Prompt.Ask(this, "No price yet", $"{item.Name} has no price yet.\n\nMRP{per}, Rs:");
-            if (m == null) { Hint($"{item.Name}: no price given - not added", Ui.Warn); return false; }
-            if (Ui.Num(m) is not { } mrp || mrp <= 0) { Bad("Type the MRP printed on the pack."); continue; }
-            var s = Prompt.Ask(this, "No price yet", $"{item.Name}   MRP Rs {Ui.Rs(mrp)}\n\nSelling price{per}, Rs (Enter = MRP):", mrp.ToString("0.##"));
-            if (s == null) { Hint($"{item.Name}: no price given - not added", Ui.Warn); return false; }
-            if (Ui.Num(s) is not { } sell || sell <= 0) { Bad("Type the selling price."); continue; }
-            if (sell > mrp + 1e-9) { Bad($"Selling price {sell:0.00} is above MRP {mrp:0.00} - not allowed."); continue; }
-            try { using var con = Db.Connect(); Items.FirstPrice(con, item.Id, mrp, sell); }
-            catch (PosException ex) { Bad(ex.Message); return false; }
-            return true;
-        }
+        using var f = new QuickItemForm(null, item);
+        if (f.ShowDialog(this) == DialogResult.OK) return true;
+        Hint($"{item.Name}: no price given - not added", Ui.Warn);
+        return false;
     }
 
 

@@ -204,7 +204,7 @@ public static partial class Items
     /// A price for an item that has none yet, given at the billing counter: a batch with no stock (sales take it below 0;
     /// the next Purchase brings the real stock and cost). Noted in batch_changes. Refused if the item already has a price.
     /// </summary>
-    public static long FirstPrice(SqliteConnection con, long itemId, double mrp, double sellPrice)
+    public static long FirstPrice(SqliteConnection con, long itemId, double mrp, double sellPrice, double cost = 0)
     {
         if (mrp <= 0) throw new PosException("MRP must be more than 0");
         if (sellPrice <= 0) throw new PosException("Selling price must be more than 0");
@@ -212,10 +212,36 @@ public static partial class Items
         if (Db.Scalar(con, "SELECT 1 FROM items WHERE id=$i", ("$i", itemId)) == null) throw new PosException("Item not found", 404);
         if (Db.Scalar(con, "SELECT 1 FROM batches WHERE item_id=$i AND active=1", ("$i", itemId)) != null)
             throw new PosException("This item already has a price - change it in Items (F5)", 409);
-        var id = Db.Insert(con, "INSERT INTO batches(item_id, mrp, sell_price, cost_price, qty, received_on) VALUES ($i,$m,$s,0,0,date('now','localtime'))",
-                           ("$i", itemId), ("$m", Money.R2(mrp)), ("$s", Money.R2(sellPrice)));
+        CheckCost(cost, mrp);
+        var id = Db.Insert(con, "INSERT INTO batches(item_id, mrp, sell_price, cost_price, qty, received_on) VALUES ($i,$m,$s,$c,0,date('now','localtime'))",
+                           ("$i", itemId), ("$m", Money.R2(mrp)), ("$s", Money.R2(sellPrice)), ("$c", Money.R2(cost)));
         Db.Run(con, "INSERT INTO batch_changes(batch_id, field, old_value, new_value, note) VALUES ($b,'mrp',NULL,$v,'price given at the billing counter')",
                ("$b", id), ("$v", Money.R2(mrp).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)));
+        return id;
+    }
+}
+
+public static partial class Items
+{
+    static void CheckCost(double cost, double mrp)
+    {
+        if (cost < 0) throw new PosException("Purchase price cannot be below 0");
+        if (cost > mrp + 1e-9) throw new PosException($"Purchase price {cost:0.00} is above MRP {mrp:0.00} - check it");
+    }
+
+    /// <summary>
+    /// A new product made at the billing counter: name, its barcode, MRP, selling price and purchase price, in one go
+    /// (GST 5 %, sold by the piece; change those later in Items F5). Prices are checked before anything is saved.
+    /// </summary>
+    public static long CreateAtCounter(SqliteConnection con, string name, string? barcode, double mrp, double sellPrice, double cost)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new PosException("Type the item name");
+        if (mrp <= 0) throw new PosException("MRP must be more than 0");
+        if (sellPrice <= 0) throw new PosException("Selling price must be more than 0");
+        Money.CheckNotAboveMrp(sellPrice, mrp, "Selling price");
+        CheckCost(cost, mrp);
+        var id = Create(con, new NewItem(name, null, null, "pc", null, 5, null, false, barcode, 1));
+        FirstPrice(con, id, mrp, sellPrice, cost);
         return id;
     }
 }

@@ -132,3 +132,19 @@ public class ItemVoiceTests
         Assert.Equal([c], p["sambar powder"]);
     }
 }
+
+public class CounterItemTests
+{
+    [Fact]
+    public void A_new_product_at_the_counter_gets_its_barcode_prices_and_cost_in_one_go()
+    {
+        using var t = new TempDb();
+        Assert.Throws<PosException>(() => Items.CreateAtCounter(t.Con, "Aachi Masala", "8906021120418", 55, 60, 45));   // above MRP
+        Assert.Throws<PosException>(() => Items.CreateAtCounter(t.Con, "Aachi Masala", "8906021120418", 55, 52, 70));   // cost above MRP
+        Assert.Equal(0L, (long)Db.Scalar(t.Con, "SELECT COUNT(*) FROM items")!);                                         // nothing half-made
+        Items.CreateAtCounter(t.Con, "Aachi Masala", "8906021120418", 55, 52, 45);
+        var res = Scan.Code(t.Con, "8906021120418");
+        Assert.Equal(("Aachi Masala", 55.0, 52.0), (res.Item.Name, res.Options[0].Mrp, res.Options[0].Price));
+        Assert.Equal(45.0, Convert.ToDouble(Db.Scalar(t.Con, "SELECT cost_price FROM batches")));
+    }
+}

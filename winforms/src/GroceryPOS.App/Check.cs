@@ -320,24 +320,35 @@ static class Check
             var podi = Db.Insert(con, "INSERT INTO items(name, gst_rate, net_qty, unit) VALUES ('Seeraga Podi 50g',5,50,'g')");
             Db.Run(con, "INSERT INTO barcodes VALUES ('8906002082216', $i, 1)", ("$i", podi));
         }
-        Prompt.AutoAnswers.Clear(); Prompt.Asked = 0;
-        Prompt.AutoAnswers.Enqueue("40"); Prompt.AutoAnswers.Enqueue("38");
+        // the short counter box: a timer fills it (as the biller would) and saves; one screenshot of it is kept
+        string? quickName = null; string quickMrp = "", quickSell = "", quickCost = ""; bool shotTaken = false;
+        var quick = new System.Windows.Forms.Timer { Interval = 80 };
+        quick.Tick += (_, _) =>
+        {
+            foreach (Form f in Application.OpenForms.Cast<Form>().ToList())
+                if (f is QuickItemForm qf && qf.Visible)
+                {
+                    if (!shotTaken) { shotTaken = true; Shot(qf, Path.Combine(folder, "counter-new-item.png")); }
+                    qf.FillForTest(quickName, quickMrp, quickSell, quickCost);
+                }
+        };
+        quick.Start();
+        (quickName, quickMrp, quickSell, quickCost) = (null, "40", "38", "30");
         Step("8906002082216");
-        Expect("no price yet: MRP and selling price asked, then the cursor waits in Qty", Prompt.Asked == 2
-               && form.Snapshot().Contains("pending=Seeraga Podi 50g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        Expect("no price yet: the short box asks the prices, then the cursor waits in Qty",
+               form.Snapshot().Contains("pending=Seeraga Podi 50g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
         Step(null);
         Expect("Enter = 1 at Rs 38", form.Snapshot().Contains("Seeraga Podi 50gx1@38.00"), form.Snapshot());
         form.ClearForTest();
-        // billing: a barcode the shop does not have opens the New item box, then asks the price, then Qty 1
-        var fill = new System.Windows.Forms.Timer { Interval = 50 };
-        fill.Tick += (_, _) => { foreach (Form f in Application.OpenForms.Cast<Form>().ToList()) if (f is NewItemForm nf && nf.Visible) nf.FillForTest("Aachi Masala 100g"); };
-        fill.Start();
-        Prompt.AutoAnswers.Clear(); Prompt.Asked = 0;
-        Prompt.AutoAnswers.Enqueue("55"); Prompt.AutoAnswers.Enqueue("52");
+        // billing: a barcode the shop does not have opens the short New item box (name, MRP, selling, purchase), then Qty 1
+        shotTaken = false;
+        (quickName, quickMrp, quickSell, quickCost) = ("Aachi Masala 100g", "55", "52", "45");
         Step("8906021120418");
-        fill.Stop();
-        Expect("unknown barcode: new item made, price asked, cursor in Qty", Prompt.Asked == 2
-               && form.Snapshot().Contains("pending=Aachi Masala 100g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        quick.Stop();
+        Expect("unknown barcode: name and prices in one box, cursor in Qty",
+               form.Snapshot().Contains("pending=Aachi Masala 100g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        using (var con = Db.Connect())
+            Expect("purchase price kept as the cost", Convert.ToDouble(Db.Scalar(con, "SELECT b.cost_price FROM batches b JOIN items i ON i.id=b.item_id WHERE i.name='Aachi Masala 100g'")) == 45, "checked");
         Step(null);
         Expect("Enter = 1 at Rs 52", form.Snapshot().Contains("Aachi Masala 100gx1@52.00"), form.Snapshot());
         form.ClearForTest();
@@ -363,6 +374,22 @@ static class Check
         form.VoiceForTest("lifebuoy soap", 0.2f); Pump();
         Expect("a doubtful hearing adds nothing", form.LineCount == 1 || form.Snapshot().Contains("pending=Lifebuoy"), form.Snapshot());
         form.ClearForTest();
+        // the counter box's F6: free dictation of a new name, heard from a spoken .wav
+        string dictated;
+        try
+        {
+            var dwav = Path.Combine(folder, "say-new-name.wav");
+            using (var tts = new System.Speech.Synthesis.SpeechSynthesizer())
+            {
+                tts.Rate = -1;
+                tts.SetOutputToWaveFile(dwav, new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
+                tts.Speak("tomato ketchup");
+            }
+            using var dict = new VoiceDictation();
+            dictated = dict.DictateFile(dwav) ?? "(nothing)";
+        }
+        catch (Exception dex) { dictated = "error: " + dex.Message; }
+        Expect("dictation writes a new name down as heard", QuickItemForm.Tidy(dictated).Contains("Ketchup"), dictated);
         form.Close();
         File.WriteAllLines(Path.Combine(folder, "check.log"), log.Append(bad == 0 ? "ALL OK" : $"{bad} BAD"));
         return bad == 0 ? 0 : 1;
