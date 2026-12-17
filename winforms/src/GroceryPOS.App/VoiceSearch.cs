@@ -21,6 +21,9 @@ sealed class VoiceSearch : IDisposable
 
     /// <summary>Lowest confidence taken. Below it the biller is asked to say it again.</summary>
     public const float MinConfidence = 0.45f;
+    /// <summary>A rejected hearing at least this sure is offered as a guess (shown in the list, Enter confirms).</summary>
+    public const float MinGuess = 0.05f;
+    (string Text, float Confidence)? _guess;
 
     /// <summary>Builds the engine and the item-name grammar (again only when the items changed). Throws when no recogniser.</summary>
     public void Prepare()
@@ -41,13 +44,19 @@ sealed class VoiceSearch : IDisposable
             _engine.InitialSilenceTimeout = TimeSpan.FromSeconds(5);
             _engine.BabbleTimeout = TimeSpan.FromSeconds(4);
             _engine.EndSilenceTimeout = TimeSpan.FromMilliseconds(500);
+            // rejected = heard speech but not sure enough of any phrase: keep its best guess to offer for confirming
+            _engine.SpeechRecognitionRejected += (_, e) =>
+                _guess = e.Result?.Alternates.Where(a => !string.IsNullOrEmpty(a.Text)).OrderByDescending(a => a.Confidence).FirstOrDefault() is { } a
+                         ? (a.Text, a.Confidence) : null;
             _engine.RecognizeCompleted += (_, e) =>
             {
                 Listening = false;
+                var guess = _guess; _guess = null;
                 if (e.Error != null) Heard?.Invoke(null, 0, "Microphone problem: " + e.Error.Message);
-                else if (e.InitialSilenceTimeout || e.BabbleTimeout) Heard?.Invoke(null, 0, "Heard nothing - press F6 and say the item name");
-                else if (e.Result == null) Heard?.Invoke(null, 0, "Did not catch that - press F6 and say it again");
-                else Heard?.Invoke(e.Result.Text, e.Result.Confidence, "");
+                else if (e.Result != null) Heard?.Invoke(e.Result.Text, e.Result.Confidence, "");
+                else if (guess is { } g && g.Confidence >= MinGuess) Heard?.Invoke(g.Text, g.Confidence, "guess");
+                else if (e.InitialSilenceTimeout) Heard?.Invoke(null, 0, "Heard nothing - press F6 and say the item name");
+                else Heard?.Invoke(null, 0, "Did not catch that - press F6 and say it again (or just one word of the name)");
             };
         }
         if (key != _loadedKey)

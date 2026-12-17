@@ -25,10 +25,14 @@ public static class ItemVoice
             var name = (string)r["name"]!;
             var brand = r["brand"] as string;
             Add(name, id);
+            foreach (var w in Clean(name).Split(' ')) if (w.Length >= 4 && !Common.Contains(w)) Add(w, id);     // one word of the name
             if (!string.IsNullOrWhiteSpace(brand) && !name.Contains(brand, StringComparison.OrdinalIgnoreCase)) Add(brand + " " + name, id);
         }
         return map;
     }
+
+    /// <summary>Words too common to stand for an item on their own.</summary>
+    static readonly HashSet<string> Common = ["loose", "pack", "packet", "small", "big", "large", "medium", "with", "free", "fresh", "pouch", "bottle", "refill", "combo"];
 
     static readonly HashSet<string> Units = ["g", "gm", "gms", "gram", "grams", "kg", "kgs", "ml", "l", "ltr", "litre", "liter", "pc", "pcs", "nos", "x"];
 

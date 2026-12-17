@@ -126,6 +126,8 @@ public class ItemVoiceTests
         Db.Run(t.Con, "UPDATE items SET brand='Aachi' WHERE id=$i", ("$i", c));
         var p = ItemVoice.Phrases(t.Con);
         Assert.Equal([a, b], p["tata salt"]);
+        Assert.Equal([a, b], p["tata"]);
+        Assert.False(p.ContainsKey("salt") && p["salt"].Count != 2);
         Assert.Equal([c], p["aachi sambar powder"]);
         Assert.Equal([c], p["sambar powder"]);
     }

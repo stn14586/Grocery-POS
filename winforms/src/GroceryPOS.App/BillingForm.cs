@@ -648,11 +648,15 @@ sealed class BillingForm : Form
     {
         if (IsDisposed) return;
         if (phrase == null) { Bad(why); GoNewRow(); return; }
-        if (confidence < VoiceSearch.MinConfidence) { Bad($"Not sure - heard \"{phrase}\". Press F6 and say it again, or type it."); GoNewRow(); return; }
         if (S.Pending != null) { Bad("Finish the qty of the waiting item first."); GoNewRow(); return; }
         int r = NewRowIndex;
         BeginEditAt(r, CCode, phrase);
-        CodeEntered(r, phrase);
+        if (confidence >= VoiceSearch.MinConfidence && why != "guess") { CodeEntered(r, phrase); return; }
+        // not sure: show what it thinks it heard in the list, nothing is taken until Enter
+        ShowFinder(phrase, r);
+        if (_finder.Items.Count == 0) { Bad($"Not sure - heard \"{phrase}\". Press F6 and say it again, or type it."); BeginEditAt(r, CCode, ""); return; }
+        _finder.SelectedIndex = 0; _finder.Focus();
+        Hint($"Did you say \"{phrase}\"?   Enter = yes,  ↓ another,  Esc = no", Ui.Warn);
     }
 
     internal void VoiceForTest(string phrase, float confidence = 0.9f) { OnHeard(phrase, confidence, ""); Application.DoEvents(); }
