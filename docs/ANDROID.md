@@ -30,3 +30,10 @@ Add two repository secrets (GitHub → repo → Settings → Secrets and variabl
 New repository secret): `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`.
 Without them the build still works but uses a throwaway key (testing only).
 Keep a copy of the key file somewhere safe; losing it means uninstalling and reinstalling the app.
+
+## Google Play
+Publish from the vvmsweetshop Play developer account, starting with the **Internal testing** track.
+Upload `VSV-Bill-x.y.z.aab` from the GitHub Release (it must be signed with the key above, which becomes
+the Play *upload key*; Play App Signing signs the final app). Play needs targetSdk 36 (Android 16) from
+31 Aug 2026; the app targets 36. Store text, graphics and Data safety answers: the "VSV Bill Play Store
+listing" doc in the project.
