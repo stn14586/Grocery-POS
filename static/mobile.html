@@ -13,7 +13,8 @@
  main { max-width: 560px; padding: 10px }
  #login { max-width: 320px; margin: 16vh auto; text-align: center }
  .scanbar { display: flex; gap: 8px }
- .scanbar input { flex: 1; font-size: 18px }
+ .scanbar input { flex: 1; font-size: 18px; min-width: 0 }
+ #micBtn, #smic { font-size: 20px; padding: 6px 12px }
  #camBtn { width: 100%; font-size: 20px; padding: 16px; margin-bottom: 10px }
  .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 0; border-bottom: 1px solid var(--line) }
  .line .nm { font-weight: 600 } .line .amt { font-weight: 700; text-align: right }
@@ -50,6 +51,7 @@
    <input id="code" inputmode="numeric" placeholder="Barcode / PLU (3*code for 3)" autocomplete="off">
    <button id="addBtn">Add</button>
    <button id="findBtn">Search</button>
+   <button id="micBtn" style="display:none" title="Say the item name">🎤</button>
   </div>
   <div class="panel" style="margin-top:10px;padding:4px 12px">
    <div id="lines"></div>
@@ -102,7 +104,7 @@ window.onNativeScanError = msg => toast(msg, true);
 async function doScan(raw, byId) {
   raw = String(raw || "").trim(); if (!raw && !byId) return;
   let qty = 1, code = raw;
-  const mm = raw.match(/^(\d+(?:\.\d+)?)\s*[*xX]\s*(.+)$/);
+  const mm = raw.match(/^(\d+(?:\.\d+)?)\s*[*xX]\s*(.*)$/);
   if (mm) { qty = parseFloat(mm[1]); code = mm[2]; }
   try {
     const res = await papi("/api/owner/scan?" + (byId ? "item_id=" + byId : "code=" + encodeURIComponent(code)));
@@ -148,18 +150,51 @@ function addLine(line) {
   render();
 }
 
-function search() {
-  const m = modal(`<h2>Search item</h2><input id="sq" style="width:100%;font-size:18px" placeholder="Name, brand or PLU">
+// Search by name. Voice input fills it in: "3 hamam soap" searches "hamam soap" and adds 3.
+function search(text = "", qty = 1) {
+  const canTalk = native && native.listen;
+  const m = modal(`<h2>Search item</h2><div class="scanbar"><input id="sq" style="font-size:18px" placeholder="Name, brand or PLU">
+    ${canTalk ? `<button id="smic" title="Say the item name">🎤</button>` : ""}</div>
+    <p id="sqty" class="small muted" style="display:none"></p>
     <table class="small res"><tbody id="sr"></tbody></table><button style="width:100%;margin-top:8px" onclick="closeModal()">Close</button>`);
   let rows = [];
-  const q = $("#sq", m); q.focus();
+  const q = $("#sq", m);
+  const showQty = () => { $("#sqty", m).style.display = qty > 1 ? "" : "none"; $("#sqty", m).textContent = `Quantity ${qty}: tap the item to add`; };
   q.oninput = async () => {
-    rows = await papi("/api/owner/items?q=" + encodeURIComponent(q.value));
-    $("#sr").innerHTML = rows.map((r, i) => `<tr data-i="${i}"><td>${esc(r.name)} <span class="muted">${esc(r.brand || "")}</span></td>
-      <td class="n">${r.price != null ? "₹" + money(r.price) : "<span class='tag warn'>no price</span>"}</td></tr>`).join("");
+    const asked = q.value;
+    let found = await papi("/api/owner/items?q=" + encodeURIComponent(asked));
+    // Speech may add words the item name lacks ("1 kg" vs "1kg"): retry with fewer words.
+    for (let w = asked.trim().split(/\s+/); !found.length && w.length > 1; ) {
+      w = w.slice(0, -1);
+      found = await papi("/api/owner/items?q=" + encodeURIComponent(w.join(" ")));
+    }
+    if (q.value !== asked) return;               // a newer search is running
+    rows = found;
+    $("#sr").innerHTML = rows.length ? rows.map((r, i) => `<tr data-i="${i}"><td>${esc(r.name)} <span class="muted">${esc(r.brand || "")}</span></td>
+      <td class="n">${r.price != null ? "₹" + money(r.price) : "<span class='tag warn'>no price</span>"}</td></tr>`).join("")
+      : asked.trim() ? `<tr><td class="muted">No item matches "${esc(asked)}"</td></tr>` : "";
   };
-  $("#sr", m).onclick = e => { const tr = e.target.closest("tr"); if (!tr) return; closeModal(); doScan("", rows[+tr.dataset.i].id); };
+  $("#sr", m).onclick = e => { const tr = e.target.closest("tr[data-i]"); if (!tr) return; closeModal(); doScan(qty > 1 ? qty + "*" : "", rows[+tr.dataset.i].id); };
+  if (canTalk) $("#smic", m).onclick = () => native.listen("Say the item name");
+  window.onSearchSpeech = (t, n) => { q.value = t; qty = n; showQty(); q.oninput(); };
+  showQty();
+  if (text) { q.value = text; q.oninput(); } else q.focus();
 }
+
+// ---------------------------------------------------------------- voice (phone's free Google voice typing)
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function parseSpoken(said) {
+  let t = String(said || "").trim().toLowerCase(), qty = 1;
+  const m = t.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(.+)$/);
+  if (m) { qty = NUM_WORDS[m[1]] || parseInt(m[1], 10); t = m[2]; }
+  return { text: t, qty: qty > 0 && qty < 1000 ? qty : 1 };
+}
+window.onNativeSpeech = said => {
+  const { text, qty } = parseSpoken(said);
+  if (!text) return;
+  if ($("#sq")) window.onSearchSpeech(text, qty); else search(text, qty);
+};
+window.onNativeSpeechError = msg => toast(msg, true);
 
 // ---------------------------------------------------------------- bill
 function totals() {
@@ -225,7 +260,8 @@ $$("footer .pay [data-m]").forEach(b => b.onclick = () => setMode(b.dataset.m));
 $("#disc").oninput = renderTotals;
 $("#save").onclick = save;
 $("#camBtn").onclick = startCamera;
-$("#findBtn").onclick = search;
+$("#findBtn").onclick = () => search();
+if (native && native.listen) { $("#micBtn").style.display = ""; $("#micBtn").onclick = () => native.listen("Say the item name"); }
 $("#addBtn").onclick = () => { const v = $("#code").value; $("#code").value = ""; doScan(v); };
 $("#code").onkeydown = e => { if (e.key === "Enter") $("#addBtn").click(); };
 $("#clearBtn").onclick = e => { e.preventDefault(); if (bill.length && confirm("Clear this bill?")) { bill = []; render(); } };

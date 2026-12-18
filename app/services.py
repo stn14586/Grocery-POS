@@ -78,16 +78,21 @@ def add_barcode(con, item_id: int, code: str, pack_qty: float = 1, commit=True):
 
 
 def search_items(con, q: str, limit: int = 20) -> list[dict]:
+    """Name/brand search where every word must match somewhere, in any order, so
+    "atta aashirvaad" or a spoken "ragi flour 500" still finds "Ragi Flour 500g"."""
     q = (q or "").strip()
+    words = q.split() or [""]
+    word_sql = " AND ".join("(i.name LIKE ? OR i.brand LIKE ?)" for _ in words)
+    word_args = [a for w in words for a in (f"%{w}%", f"%{w}%")]
     rows = con.execute(
-        """SELECT i.*, (SELECT COALESCE(SUM(qty),0) FROM batches b WHERE b.item_id=i.id AND b.active=1) AS stock,
+        f"""SELECT i.*, (SELECT COALESCE(SUM(qty),0) FROM batches b WHERE b.item_id=i.id AND b.active=1) AS stock,
                   (SELECT sell_price FROM batches b WHERE b.item_id=i.id AND b.active=1
                      ORDER BY received_on DESC, id DESC LIMIT 1) AS price
            FROM items i
-           WHERE i.active=1 AND (i.name LIKE ? OR i.brand LIKE ? OR i.plu = ?
+           WHERE i.active=1 AND (({word_sql}) OR i.plu = ?
                  OR i.id IN (SELECT item_id FROM barcodes WHERE barcode LIKE ?))
            ORDER BY i.name LIMIT ?""",
-        (f"%{q}%", f"%{q}%", q, f"{q}%", limit)).fetchall()
+        (*word_args, q, f"{q}%", limit)).fetchall()
     return [dict(r) for r in rows]
 
 
