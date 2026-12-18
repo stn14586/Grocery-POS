@@ -169,7 +169,7 @@ def test_phone_quick_add_new_barcode(c):
     pin = {"X-PIN": "1234"}
     code = "8901234567890"
     assert phone.get("/api/owner/scan", params={"code": code}, headers=pin).status_code == 404
-    body = {"barcode": code, "name": "Test Biscuit 100g", "mrp": 30, "sell_price": 28, "cost_price": 24}
+    body = {"barcode": code, "name": "Test Biscuit 100g", "plu": "777", "mrp": 30, "sell_price": 28, "cost_price": 24}
     # selling above MRP is refused and leaves nothing behind
     bad = phone.post("/api/owner/items", json={**body, "sell_price": 31}, headers=pin)
     assert bad.status_code == 400 and "above MRP" in bad.json()["error"]
@@ -182,3 +182,7 @@ def test_phone_quick_add_new_barcode(c):
     assert phone.get("/api/owner/scan", params={"code": code}, headers=pin).json()["line"]["name"] == "Test Biscuit 100g"
     assert phone.post("/api/owner/items", json=body, headers=pin).status_code == 409
     assert phone.post("/api/owner/items", json=body).status_code == 401
+    # the PLU works as a typed code too, and cannot be reused
+    assert phone.get("/api/owner/scan", params={"code": "777"}, headers=pin).json()["line"]["name"] == "Test Biscuit 100g"
+    dup = phone.post("/api/owner/items", json={**body, "barcode": "8901234567906"}, headers=pin)
+    assert dup.status_code == 409 and "PLU" in dup.json()["error"]

@@ -232,7 +232,7 @@ def save_purchase(con, data: dict) -> dict:
 def quick_add_item(con, data: dict) -> dict:
     """New barcode scanned at the counter: create the item and its first price in one go.
 
-    data: {barcode, name, mrp, sell_price, cost_price, gst_rate}. Stock starts at 0;
+    data: {barcode, name, plu, mrp, sell_price, cost_price, gst_rate}. PLU is optional. Stock starts at 0;
     the bill takes it negative until the purchase is entered, as for any other item.
     Returns the same bill line as scanning that barcode.
     """
@@ -259,7 +259,10 @@ def quick_add_item(con, data: dict) -> dict:
         raise POSError(f"Selling price {sp:g} must be more than 0 and not above MRP {mrp:g}")
     if cost < 0:
         raise POSError("Purchase price cannot be negative")
-    it = save_item(con, {"name": name, "gst_rate": gst, "unit": "pc",
+    plu = str(data.get("plu") or "").strip() or None
+    if plu and con.execute("SELECT 1 FROM items WHERE plu=?", (plu,)).fetchone():
+        raise POSError(f"PLU {plu} is already used by another item", 409)
+    it = save_item(con, {"name": name, "plu": plu, "gst_rate": gst, "unit": "pc",
                          "barcodes": [{"barcode": code, "pack_qty": 1}]})
     try:
         save_purchase(con, {"supplier": "", "invoice_no": "NEW ITEM",

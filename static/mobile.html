@@ -121,14 +121,17 @@ async function doScan(raw, byId) {
 // New barcode: add the item with its prices right here, then put it on the bill.
 function quickAdd(code, qty) {
   const m = modal(`<h2>New item</h2><p class="muted small">Barcode ${esc(code)} is not in the item list yet.</p>
-    <label>Item name <input id="qa_name" placeholder="e.g. Sakthi Ragi Flour 500g"></label>
-    <div class="row" style="margin-top:6px">
-     <label style="flex:1">MRP ₹ <input id="qa_mrp" type="number" inputmode="decimal" step="0.01"></label>
-     <label style="flex:1">Selling price ₹ <input id="qa_sp" type="number" inputmode="decimal" step="0.01" placeholder="same as MRP"></label>
+    <div class="row" style="flex-wrap:nowrap">
+     <label style="flex:3;min-width:0">Item name <input id="qa_name" placeholder="e.g. Sakthi Ragi Flour 500g"></label>
+     <label style="flex:1;min-width:0">PLU <input id="qa_plu" inputmode="numeric" placeholder="optional"></label>
     </div>
-    <div class="row" style="margin-top:6px">
-     <label style="flex:1">Purchase price ₹ <input id="qa_cost" type="number" inputmode="decimal" step="0.01"></label>
-     <label style="flex:1">GST % <select id="qa_gst">${[0, 5, 12, 18, 28].map(r => `<option ${r === 5 ? "selected" : ""}>${r}</option>`).join("")}</select></label>
+    <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+     <label style="flex:1;min-width:0">MRP ₹ <input id="qa_mrp" type="number" inputmode="decimal" step="0.01"></label>
+     <label style="flex:1;min-width:0">Selling price ₹ <input id="qa_sp" type="number" inputmode="decimal" step="0.01" placeholder="same as MRP"></label>
+    </div>
+    <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+     <label style="flex:1;min-width:0">Purchase price ₹ <input id="qa_cost" type="number" inputmode="decimal" step="0.01"></label>
+     <label style="flex:1;min-width:0">GST % <select id="qa_gst">${[0, 5, 12, 18, 28].map(r => `<option ${r === 5 ? "selected" : ""}>${r}</option>`).join("")}</select></label>
     </div>
     <p class="small muted">Stock starts at 0. Enter the purchase on the PC later.</p>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button onclick="closeModal()">Cancel</button><button class="primary" id="qa_ok">Save &amp; add to bill</button></div>`);
@@ -139,7 +142,7 @@ function quickAdd(code, qty) {
     if (!(mrp > 0)) return toast("Enter the MRP printed on the pack", true);
     if (sp > mrp) return toast("Selling price cannot be above MRP", true);
     try {
-      const res = await papi("/api/owner/items", { body: { barcode: code, name: $("#qa_name").value.trim(), mrp,
+      const res = await papi("/api/owner/items", { body: { barcode: code, name: $("#qa_name").value.trim(), plu: $("#qa_plu").value.trim(), mrp,
         sell_price: sp, cost_price: parseFloat($("#qa_cost").value) || 0, gst_rate: parseFloat($("#qa_gst").value) } });
       closeModal(); toast("Item saved");
       addLine({ ...res.line, qty: res.line.qty * qty });
