@@ -12,6 +12,7 @@
    <div class="row" style="flex-wrap:nowrap">
     <input id="scan" class="scanbox" autocomplete="off" placeholder="Scan barcode or type PLU  ·  3*code = qty 3">
     <button id="searchBtn" title="Search by name (F2)">Search <span class="kbd">F2</span></button>
+    <button id="micBtn" title="Say the item name (F3)" style="display:none">🎤 <span class="kbd">F3</span></button>
    </div>
    <div class="lines">
     <table class="bill-table">
@@ -32,7 +33,7 @@
     <tr class="net"><td></td><td>Net amount</td><td class="n">₹<span id="s_net">0.00</span></td></tr>
    </table>
    <div class="small muted" style="margin-top:8px">
-    <span class="kbd">F2</span> search · <span class="kbd">F4</span> cash received · <span class="kbd">F8</span> save &amp; print ·
+    <span class="kbd">F2</span> search · <span class="kbd">F3</span> voice search · <span class="kbd">F4</span> cash received · <span class="kbd">F8</span> save &amp; print ·
     <span class="kbd">Ctrl</span>+<span class="kbd">Del</span> clear bill · after a scan the cursor is in Qty: change it, then Enter for the next item
    </div>
   </section>
@@ -207,31 +208,84 @@ function setPrice(it, rescan) {
   };
 }
 
-function search() {
-  const m = modal(`<h2>Search item</h2><input id="sq" style="width:100%;font-size:18px" placeholder="Type name, brand or PLU">
+// Search by name. Voice fills it in: "3 hamam soap" searches "hamam soap" and adds 3.
+function search(text = "", qty = 1) {
+  const m = modal(`<h2>Search item</h2><div class="row" style="flex-wrap:nowrap"><input id="sq" style="flex:1;font-size:18px" placeholder="Type name, brand or PLU">
+    ${Voice ? `<button id="smic" title="Say the item name (F3)">🎤</button>` : ""}</div>
+    <p id="sqty" class="small" style="display:none;margin:6px 0 0"></p>
     <table class="small" style="margin-top:10px"><tbody id="sr"></tbody></table>
     <p class="small muted">↑ ↓ to move · Enter to add · <a href="#" id="snew">+ New item</a></p>`);
   let rows = [], at = 0;
-  const draw = () => $("#sr").innerHTML = rows.map((r, i) => `<tr class="${i === at ? "sel" : ""}" data-i="${i}" style="cursor:pointer">
+  const q = $("#sq", m);
+  const draw = () => $("#sr").innerHTML = rows.length ? rows.map((r, i) => `<tr class="${i === at ? "sel" : ""}" data-i="${i}" style="cursor:pointer">
      <td>${esc(r.name)} <span class="muted">${esc(r.brand || "")}</span></td><td class="n">${r.price != null ? "₹" + money(r.price) : "<span class='tag warn'>no price</span>"}</td>
-     <td class="n muted">stock ${+(+r.stock).toFixed(3)}</td></tr>`).join("");
-  const go = r => { closeModal(); const code = r.plu || null; if (code) doScan(code); else api(`/api/items/${r.id}`).then(d => d.barcodes[0] ? doScan(d.barcodes[0].barcode) : addById(r)); focusScan(); };
-  const q = $("#sq", m); q.focus();
-  q.oninput = async () => { rows = await api("/api/items?q=" + encodeURIComponent(q.value)); at = 0; draw(); };
+     <td class="n muted">stock ${+(+r.stock).toFixed(3)}</td></tr>`).join("")
+     : q.value.trim() ? `<tr><td class="muted">No item matches "${esc(q.value)}"</td></tr>` : "";
+  const showQty = () => { $("#sqty", m).style.display = qty > 1 ? "" : "none"; $("#sqty", m).innerHTML = `Quantity <b>${qty}</b>: pick the item to add`; };
+  const go = r => { closeModal(); const n = qty > 1 ? qty + "*" : "", code = r.plu || null;
+    if (code) doScan(n + code); else api(`/api/items/${r.id}`).then(d => d.barcodes[0] ? doScan(n + d.barcodes[0].barcode) : addById(r, qty)); focusScan(); };
+  q.focus();
+  q.oninput = async () => {
+    const asked = q.value;
+    let found = await api("/api/items?q=" + encodeURIComponent(asked));
+    // Speech may add words the item name lacks ("1 kg" vs "1kg"): retry with fewer words.
+    for (let w = asked.trim().split(/\s+/); !found.length && w.length > 1; ) {
+      w = w.slice(0, -1);
+      found = await api("/api/items?q=" + encodeURIComponent(w.join(" ")));
+    }
+    if (q.value !== asked) return;               // a newer search is running
+    rows = found; at = 0; draw();
+  };
   q.onkeydown = e => {
     if (e.key === "ArrowDown") { at = Math.min(at + 1, rows.length - 1); draw(); e.preventDefault(); }
     if (e.key === "ArrowUp") { at = Math.max(at - 1, 0); draw(); e.preventDefault(); }
     if (e.key === "Enter" && rows[at]) go(rows[at]);
   };
-  $("#sr").onclick = e => { const tr = e.target.closest("tr"); if (tr) go(rows[+tr.dataset.i]); };
+  $("#sr").onclick = e => { const tr = e.target.closest("tr[data-i]"); if (tr) go(rows[+tr.dataset.i]); };
   $("#snew").onclick = e => { e.preventDefault(); itemForm({ name: q.value }, it => setPrice(it, it.plu || (it.barcodes[0] || {}).barcode)); };
-  q.oninput();
+  if (Voice) $("#smic", m).onclick = listen;
+  m.onSpeech = (t, n) => { q.value = t; qty = n; showQty(); q.oninput(); };
+  showQty();
+  q.value = text; q.oninput();
 }
-async function addById(r) { // items without barcode or PLU
+
+// ---------------------------------------------------------------- voice search (free)
+// Chrome and Edge have speech recognition built in (needs internet; no key or payment).
+// The first time, the browser asks to allow the microphone.
+const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function parseSpoken(said) {
+  let t = String(said || "").trim().toLowerCase().replace(/[.?!]+$/, ""), qty = 1;
+  const mm = t.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(.+)$/);
+  if (mm) { qty = NUM_WORDS[mm[1]] || parseInt(mm[1], 10); t = mm[2]; }
+  return { text: t, qty: qty > 0 && qty < 1000 ? qty : 1 };
+}
+let listening = null;
+function listen() {
+  if (!Voice) return toast("Voice search needs Chrome or Edge", true);
+  if (listening) return listening.stop();
+  const r = new Voice();
+  r.lang = "en-IN"; r.interimResults = false; r.maxAlternatives = 1;
+  const mics = () => $$("#micBtn, #smic");
+  r.onstart = () => { listening = r; mics().forEach(b => b.classList.add("primary")); toast("Listening… say the item name"); };
+  r.onend = () => { listening = null; mics().forEach(b => b.classList.remove("primary")); };
+  r.onerror = e => toast(e.error === "not-allowed" ? "Microphone is blocked. Click the icon left of the address and allow Microphone."
+    : e.error === "network" ? "Voice search needs internet" : e.error === "no-speech" ? "Didn't hear anything. Try again." : "Voice error: " + e.error, true);
+  r.onresult = e => {
+    const { text, qty } = parseSpoken(e.results[0][0].transcript);
+    if (!text) return;
+    const md = $("#modal.show .modal");
+    if (md && md.onSpeech) md.onSpeech(text, qty); else if (!md) search(text, qty);
+  };
+  r.start();
+}
+if (Voice) { $("#micBtn").style.display = ""; $("#micBtn").onclick = listen; }
+
+async function addById(r, qty = 1) { // items without barcode or PLU
   const d = await api(`/api/items/${r.id}`);
   const b = d.batches.find(b => b.active && b.qty > 0) || d.batches.find(b => b.active);
   if (!b) return setPrice(d);
-  const line = { item_id: d.id, name: d.name, gst_rate: d.gst_rate, hsn: d.hsn, unit: d.unit, net_qty: d.net_qty, qty: 1, pack_qty: 1, sold_by_weight: d.sold_by_weight, batch_id: b.id, mrp: b.mrp, price: b.sell_price };
+  const line = { item_id: d.id, name: d.name, gst_rate: d.gst_rate, hsn: d.hsn, unit: d.unit, net_qty: d.net_qty, qty, pack_qty: 1, sold_by_weight: d.sold_by_weight, batch_id: b.id, mrp: b.mrp, price: b.sell_price };
   d.sold_by_weight ? askWeight(line) : addLine(line);
 }
 
@@ -277,8 +331,10 @@ $("#disc").oninput = $("#tender").oninput = renderTotals;
 $("#save").onclick = save; $("#searchBtn").onclick = search;
 document.addEventListener("keydown", e => {
   const md = $("#modal.show");
+  if (md && e.key === "F3" && md.firstElementChild.onSpeech) { e.preventDefault(); return listen(); }
   if (md) { if (e.key === "Escape") { closeModal(); focusScan(); } else if (md.firstElementChild._key) md.firstElementChild._key(e); return; }
   if (e.key === "F2") { e.preventDefault(); search(); }
+  if (e.key === "F3") { e.preventDefault(); listen(); }
   if (e.key === "F4") { e.preventDefault(); $("#tender").focus(); }
   if (e.key === "F8") { e.preventDefault(); save(); }
   if (e.key === "Delete" && e.ctrlKey && bill.length && confirm("Clear this bill?")) { bill = []; render(); }
