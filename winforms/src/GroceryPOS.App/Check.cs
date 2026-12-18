@@ -352,6 +352,16 @@ static class Check
         Step(null);
         Expect("Enter = 1 at Rs 52", form.Snapshot().Contains("Aachi Masala 100gx1@52.00"), form.Snapshot());
         form.ClearForTest();
+        // an unknown short number is a new product code: the same box, the item gets that code (PLU), then Qty 1
+        (quickName, quickMrp, quickSell, quickCost) = ("Pottukadalai 200g", "30", "28", "20");
+        quick.Start();
+        Step("12315");
+        quick.Stop();
+        Expect("unknown product code 12315: New item box, then the item waits for its qty",
+               form.Snapshot().Contains("pending=Pottukadalai 200g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
+        using (var con = Db.Connect())
+            Expect("the new item has product code 12315", Convert.ToString(Db.Scalar(con, "SELECT plu FROM items WHERE name='Pottukadalai 200g'")) == "12315", "");
+        form.ClearForTest();
         // billing: voice search (F6). The real recogniser hears a spoken .wav (Windows' own voice) instead of the headset.
         var wav = Path.Combine(folder, "say-lifebuoy-soap.wav");
         string heard;

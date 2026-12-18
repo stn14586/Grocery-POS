@@ -17,7 +17,7 @@ sealed class QuickItemForm : Form
     readonly Label _msg = Ui.Label("", 11, FontStyle.Bold, Ui.Muted);
     readonly Button _speak = Ui.Button("F6  Speak", Ui.BrandDark, 130, 38);
     readonly TextBox[] _order;
-    readonly string? _barcode;
+    readonly string? _barcode, _plu;
     readonly ItemInfo? _existing;
     readonly CancellationTokenSource _closing = new();
 
@@ -25,14 +25,14 @@ sealed class QuickItemForm : Form
     public long? ItemId { get; private set; }
     internal Task? Pending { get; private set; }
 
-    public QuickItemForm(string? barcode, ItemInfo? existing = null)
+    public QuickItemForm(string? barcode, ItemInfo? existing = null, string? plu = null)
     {
-        _barcode = barcode; _existing = existing;
+        _barcode = barcode; _existing = existing; _plu = plu;
         Text = existing == null ? "New item" : "Price for " + existing.Name;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(680, 400); BackColor = Color.White; KeyPreview = true;
 
-        var head = Ui.Label(existing == null ? $"New product   {barcode}" : $"{existing.Name}   - no price yet", 13, FontStyle.Bold, Ui.BrandDark);
+        var head = Ui.Label(existing == null ? (plu != null ? $"New product   code {plu}" : $"New product   {barcode}") : $"{existing.Name}   - no price yet", 13, FontStyle.Bold, Ui.BrandDark);
         head.Location = new Point(24, 16); head.MaximumSize = new Size(640, 0);
         Controls.Add(head);
         int y = 62;
@@ -187,7 +187,7 @@ sealed class QuickItemForm : Form
         try
         {
             using var con = Db.Connect();
-            if (_existing == null) ItemId = Items.CreateAtCounter(con, _name.Text.Trim(), _barcode, mrp, sell, cost);
+            if (_existing == null) ItemId = Items.CreateAtCounter(con, _name.Text.Trim(), _barcode, mrp, sell, cost, _plu);
             else { Items.FirstPrice(con, _existing.Id, mrp, sell, cost); ItemId = _existing.Id; }
             DialogResult = DialogResult.OK;
         }

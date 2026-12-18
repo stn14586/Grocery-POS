@@ -336,7 +336,7 @@ sealed class BillingForm : Form
             {
                 using var con = Db.Connect();
                 try { res = Scan.Code(con, code); break; }
-                catch (PosException ex) when (ex.Code == 404 && !made && Qty.LooksLikeBarcode(code) && !(code.Length == 13 && code[0] == '2'))     // not a scale label
+                catch (PosException ex) when (ex.Code == 404 && !made && (IsProductCode(code) || Qty.LooksLikeBarcode(code) && !(code.Length == 13 && code[0] == '2')))     // not a scale label
                 {
                     // a product the shop does not have yet: make it here (New item box, with the online name lookup)
                     con.Close();
@@ -579,11 +579,14 @@ sealed class BillingForm : Form
     }
 
     /// <summary>An unknown barcode at the counter: the New item box (name filled from the online lookup when listed). False = cancelled.</summary>
+    /// <summary>1 to 6 digits: a shop product code (PLU), not a barcode.</summary>
+    static bool IsProductCode(string code) => code.Length is >= 1 and <= 6 && code.All(char.IsAsciiDigit);
+
     bool NewItemAtCounter(string code)
     {
         if (_grid.IsCurrentCellInEditMode) _grid.CancelEdit();
-        Hint($"New product {code}: name, MRP, selling price, purchase price (Enter to the next, F6 = speak the name)", Ui.Warn);
-        using var f = new QuickItemForm(code);
+        Hint($"New product {(IsProductCode(code) ? "code " : "")}{code}: name, MRP, selling price, purchase price (Enter to the next, F6 = speak the name)", Ui.Warn);
+        using var f = IsProductCode(code) ? new QuickItemForm(null, null, code) : new QuickItemForm(code);
         if (f.ShowDialog(this) == DialogResult.OK && f.ItemId != null) { Hint(""); return true; }
         Hint($"{code}: not added (no new item made)", Ui.Warn);
         return false;

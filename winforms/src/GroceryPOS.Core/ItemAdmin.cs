@@ -234,14 +234,14 @@ public static partial class Items
     /// A new product made at the billing counter: name, its barcode, MRP, selling price and purchase price, in one go
     /// (GST 5 %, sold by the piece; change those later in Items F5). Prices are checked before anything is saved.
     /// </summary>
-    public static long CreateAtCounter(SqliteConnection con, string name, string? barcode, double mrp, double sellPrice, double cost)
+    public static long CreateAtCounter(SqliteConnection con, string name, string? barcode, double mrp, double sellPrice, double cost, string? plu = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new PosException("Type the item name");
         if (mrp <= 0) throw new PosException("MRP must be more than 0");
         if (sellPrice <= 0) throw new PosException("Selling price must be more than 0");
         Money.CheckNotAboveMrp(sellPrice, mrp, "Selling price");
         CheckCost(cost, mrp);
-        var id = Create(con, new NewItem(name, null, null, "pc", null, 5, null, false, barcode, 1));
+        var id = Create(con, new NewItem(name, null, null, "pc", null, 5, plu, false, barcode, 1));
         FirstPrice(con, id, mrp, sellPrice, cost);
         return id;
     }
