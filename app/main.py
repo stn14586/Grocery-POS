@@ -29,7 +29,7 @@ app = FastAPI(title="Grocery POS", version=VERSION, lifespan=lifespan)
 STATIC = db.base_dir() / "static"
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 TRUST_ALL = os.environ.get("POS_TRUST_ALL") == "1"
-LAN_ALLOWED = ("/owner", "/api/owner/", "/static/", "/favicon")
+LAN_ALLOWED = ("/owner", "/m", "/api/owner/", "/static/", "/favicon")
 
 
 def get_con():
@@ -66,7 +66,8 @@ async def lan_guard(request: Request, call_next):
 
 # ---------------------------------------------------------------- pages
 PAGES = {"/": "billing.html", "/purchase": "purchase.html", "/items": "items.html",
-         "/reports": "reports.html", "/settings": "settings.html", "/owner": "owner.html"}
+         "/reports": "reports.html", "/settings": "settings.html", "/owner": "owner.html",
+         "/m": "mobile.html"}
 
 for _path, _file in PAGES.items():
     def _make(f=_file):
@@ -82,6 +83,25 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 @app.get("/api/version")
 def version():
     return {"version": VERSION, "data_dir": str(db.data_dir())}
+
+
+@app.get("/api/lan-address")
+def lan_address():
+    """This PC's Wi-Fi/LAN IPv4 addresses, to type into the Android app."""
+    import socket
+    ips = set()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))  # no packet is sent; picks the LAN interface
+            ips.add(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        ips.update(i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))
+    except OSError:
+        pass
+    ips = sorted(ip for ip in ips if not ip.startswith("127."))
+    return {"ips": ips, "port": 8765}
 
 
 @app.get("/api/settings")
@@ -222,6 +242,49 @@ def owner_dashboard(con=Depends(owner_auth)):
             "top_items": S.item_sales(con, today, today)[:10],
             "low_stock": S.low_stock(con), "expiring": S.expiring(con, days),
             "recent": S.recent_sales(con, 15), "shop": S.settings(con).get("shop_name")}
+
+
+# ---------------------------------------------------------------- phone billing (Android app), PIN protected
+# The Android app opens /m from the shop PC over Wi-Fi. Every call carries the owner PIN.
+# Prices, the batch MRP picker and stock all come from this PC, so the phone never
+# charges above MRP and both counters share one database.
+def phone_auth(con=Depends(owner_auth)):
+    if S.settings(con).get("phone_billing", "1") != "1":
+        raise POSError("Phone billing is turned off in Settings on the shop PC", 403)
+    return con
+
+
+@app.get("/api/owner/info")
+def phone_info(con=Depends(owner_auth)):
+    cfg = S.settings(con)
+    return {"shop": cfg.get("shop_name"), "version": VERSION,
+            "phone_billing": cfg.get("phone_billing", "1") == "1", "upi": bool(cfg.get("upi_id"))}
+
+
+@app.get("/api/owner/scan")
+def phone_scan(code: str = "", item_id: int | None = None, con=Depends(phone_auth)):
+    return S.scan_item(con, item_id) if item_id else S.scan(con, code)
+
+
+@app.get("/api/owner/items")
+def phone_items(q: str = "", con=Depends(phone_auth)):
+    return S.search_items(con, q)
+
+
+@app.post("/api/owner/sales")
+def phone_sale(data: dict, con=Depends(phone_auth)):
+    data = {**data, "customer": data.get("customer") or "Phone"}
+    return S.save_sale(con, data)
+
+
+@app.get("/api/owner/sales/{sale_id}")
+def phone_sale_detail(sale_id: int, con=Depends(phone_auth)):
+    s = S.sale_detail(con, sale_id)
+    cfg = S.settings(con)
+    s["shop"] = cfg.get("shop_name")
+    s["upi_qr"] = (_upi_qr_svg(cfg["upi_id"], cfg["shop_name"], s["total"], s["bill_no"])
+                   if cfg.get("upi_id") and not s["cancelled"] else "")
+    return s
 
 
 # ---------------------------------------------------------------- receipt
