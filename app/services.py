@@ -229,6 +229,50 @@ def save_purchase(con, data: dict) -> dict:
     return {"purchase_id": pid, "total": r2(total)}
 
 
+def quick_add_item(con, data: dict) -> dict:
+    """New barcode scanned at the counter: create the item and its first price in one go.
+
+    data: {barcode, name, mrp, sell_price, cost_price, gst_rate}. Stock starts at 0;
+    the bill takes it negative until the purchase is entered, as for any other item.
+    Returns the same bill line as scanning that barcode.
+    """
+    code = normalise(data.get("barcode", ""))
+    if not code:
+        raise POSError("Barcode is missing")
+    if code.isdigit() and len(code) in (8, 12, 13, 14) and not is_valid_gtin(code):
+        raise POSError(f"Misread barcode {code} (check digit wrong) - scan again", 422)
+    if con.execute("SELECT 1 FROM barcodes WHERE barcode=?", (code,)).fetchone():
+        raise POSError(f"Barcode {code} is already used by another item", 409)
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise POSError("Item name is required")
+    try:
+        mrp = float(data.get("mrp") or 0)
+        sp = float(data.get("sell_price") or mrp)
+        cost = float(data.get("cost_price") or 0)
+        gst = float(data.get("gst_rate") if data.get("gst_rate") not in (None, "") else 5)
+    except (TypeError, ValueError) as e:
+        raise POSError("Prices must be numbers") from e
+    if mrp <= 0:
+        raise POSError("Enter the MRP printed on the pack")
+    if sp <= 0 or sp > mrp + 1e-9:
+        raise POSError(f"Selling price {sp:g} must be more than 0 and not above MRP {mrp:g}")
+    if cost < 0:
+        raise POSError("Purchase price cannot be negative")
+    it = save_item(con, {"name": name, "gst_rate": gst, "unit": "pc",
+                         "barcodes": [{"barcode": code, "pack_qty": 1}]})
+    try:
+        save_purchase(con, {"supplier": "", "invoice_no": "NEW ITEM",
+                            "lines": [{"item_id": it["id"], "mrp": mrp, "sell_price": sp,
+                                       "cost_price": cost, "qty": 0}]})
+    except Exception:
+        con.execute("DELETE FROM barcodes WHERE item_id=?", (it["id"],))
+        con.execute("DELETE FROM items WHERE id=?", (it["id"],))
+        con.commit()
+        raise
+    return scan(con, code)
+
+
 def item_batches(con, item_id: int) -> list[dict]:
     return [dict(r) for r in con.execute(
         "SELECT * FROM batches WHERE item_id=? ORDER BY active DESC, received_on DESC", (item_id,))]
