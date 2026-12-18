@@ -1,6 +1,8 @@
 package com.vsv.bill;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -16,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
+import android.speech.RecognizerIntent;
 import android.os.Vibrator;
 import android.text.InputType;
 import android.view.Gravity;
@@ -49,6 +52,7 @@ import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -306,6 +310,12 @@ public class MainActivity extends Activity {
             ui.post(MainActivity.this::startScanner);
         }
 
+        /** Free voice input: the phone's own Google speech recognition, no Cloud key. */
+        @JavascriptInterface
+        public void listen(String prompt) {
+            ui.post(() -> startListening(prompt));
+        }
+
         @JavascriptInterface
         public void beep() {
             ui.post(() -> {
@@ -354,6 +364,31 @@ public class MainActivity extends Activity {
                 })
                 .addOnFailureListener(e -> js("onNativeScanError",
                         "Scanner not ready: " + e.getMessage() + ". Check Google Play services is updated."));
+    }
+
+    private static final int REQ_SPEECH = 41;
+
+    private void startListening(String prompt) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        // Indian English: item names in the shop list are typed in English letters.
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN");
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt == null || prompt.isEmpty() ? "Say the item name" : prompt);
+        try {
+            startActivityForResult(i, REQ_SPEECH);
+        } catch (ActivityNotFoundException e) {
+            js("onNativeSpeechError", "Voice input is not available. Install or update the Google app from Play Store.");
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SPEECH || resultCode != RESULT_OK || data == null) return;
+        ArrayList<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (said != null && !said.isEmpty() && said.get(0) != null) js("onNativeSpeech", said.get(0));
     }
 
     /** Call window.fn("arg") on the billing page, if the page has it. */

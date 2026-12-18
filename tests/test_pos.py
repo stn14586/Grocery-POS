@@ -143,6 +143,9 @@ def test_phone_billing_api(c):
     assert r["line"]["qty"] == 0.5
     # pick by name search -> by item id
     hit = phone.get("/api/owner/items", params={"q": "Karich"}, headers=pin).json()[0]
+    # voice search: words in any order, with the size spoken apart
+    said = phone.get("/api/owner/items", params={"q": "flour ragi 500"}, headers=pin).json()
+    assert [r["name"] for r in said] == ["Ragi Flour 500g"]
     line = phone.get("/api/owner/scan", params={"item_id": hit["id"]}, headers=pin).json()["line"]
     # never above MRP
     bad = phone.post("/api/owner/sales", json={"lines": [{**line, "price": line["mrp"] + 1}]}, headers=pin)
