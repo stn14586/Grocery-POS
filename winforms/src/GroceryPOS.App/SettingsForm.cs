@@ -18,6 +18,8 @@ sealed class SettingsForm : Form
     readonly CheckBox _printOnSave = new() { Text = "Print the bill when it is saved (off = only F7)", AutoSize = true, Font = Ui.F(11) };
     readonly CheckBox _negative = new() { Text = "Allow billing when stock shows zero", AutoSize = true, Font = Ui.F(11) };
     readonly CheckBox _online = new() { Text = "Look up new barcodes online (Open Food Facts; only the barcode number is sent)", AutoSize = true, Font = Ui.F(11) };
+    readonly CheckBox _phoneBill = new() { Text = "The VSV Bill phone app can make bills (off = only its Today view)", AutoSize = true, Font = Ui.F(11) };
+    readonly Label _phoneState = Ui.Label("", 10, FontStyle.Bold, Ui.BrandDark);
     readonly TextBox _gkey = Ui.Box(12, 300);
     readonly Label _msg = Ui.Label("", 11, FontStyle.Bold, Ui.Muted);
     readonly List<Control> _order = new();
@@ -62,6 +64,11 @@ sealed class SettingsForm : Form
         Row("", _negative);
         Row("", _online);
         Row("Google speech key", _gkey, Ui.Label("Tamil + English voice (F6); empty = offline English", 9, FontStyle.Regular, Ui.Muted));
+        y += 6;
+        Head("Phone app (VSV Bill on the owner's phone, same Wi-Fi or this PC's hotspot)");
+        _phoneState.Text = Phone.Status(); _phoneState.MaximumSize = new Size(620, 0); _phoneState.ForeColor = Phone.Running ? Ui.Good : Ui.Bad;
+        Row("Phone service", _phoneState);
+        Row("", _phoneBill);
         Row("New owner PIN", _pin, Ui.Label("again", 10, FontStyle.Bold, Ui.Muted), _pin2, Ui.Label("empty = keep", 9, FontStyle.Regular, Ui.Muted));
 
         var save = Ui.Button("SAVE  (F8)", Ui.Good, 170, 44); save.Location = new Point(28, y + 10); save.Click += (_, _) => Save();
@@ -90,6 +97,7 @@ sealed class SettingsForm : Form
         _negative.Checked = s["allow_negative_stock"] == "1";
         _online.Checked = s.GetValueOrDefault("online_lookup", "1") == "1";
         _gkey.Text = s.GetValueOrDefault("google_speech_key", "");
+        _phoneBill.Checked = s.GetValueOrDefault("phone_billing", "1") == "1";
     }
 
     Dictionary<string, string> Values() => new()
@@ -98,7 +106,7 @@ sealed class SettingsForm : Form
         ["upi_id"] = _upi.Text, ["receipt_footer"] = _footer.Text, ["bill_prefix"] = _prefix.Text, ["expiry_alert_days"] = _expiry.Text,
         ["printer_name"] = (string?)_printer.SelectedItem is { } p && p != DefaultPrinter ? p : "",
         ["receipt_width_mm"] = (string?)_width.SelectedItem ?? "80",
-        ["print_on_save"] = _printOnSave.Checked ? "1" : "0", ["allow_negative_stock"] = _negative.Checked ? "1" : "0", ["online_lookup"] = _online.Checked ? "1" : "0", ["google_speech_key"] = _gkey.Text, ["owner_pin"] = _pin.Text,
+        ["print_on_save"] = _printOnSave.Checked ? "1" : "0", ["allow_negative_stock"] = _negative.Checked ? "1" : "0", ["online_lookup"] = _online.Checked ? "1" : "0", ["phone_billing"] = _phoneBill.Checked ? "1" : "0", ["google_speech_key"] = _gkey.Text, ["owner_pin"] = _pin.Text,
     };
 
     protected override bool ProcessCmdKey(ref Message msg, Keys key)

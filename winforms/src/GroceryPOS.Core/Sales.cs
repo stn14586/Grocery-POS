@@ -119,8 +119,9 @@ public static class Sales
     public static string NextBillNo(SqliteConnection con, string prefix) =>
         $"{prefix}{Convert.ToInt64(Db.Scalar(con, "SELECT COALESCE(MAX(id),0)+1 FROM sales")):000000}";
 
-    /// <summary>Saves a new bill, or replaces bill <paramref name="editId"/> (same bill number; its stock is put back first).</summary>
-    public static (long Id, string BillNo, double Total) Save(SqliteConnection con, BillDraft bill, Payment pay, long? editId = null)
+    /// <summary>Saves a new bill, or replaces bill <paramref name="editId"/> (same bill number; its stock is put back first).
+    /// <paramref name="label"/> goes in the customer column when there is no customer ("Phone" for bills from the phone app).</summary>
+    public static (long Id, string BillNo, double Total) Save(SqliteConnection con, BillDraft bill, Payment pay, long? editId = null, string? label = null)
     {
         if (bill.Lines.Count == 0) throw new PosException("Bill is empty");
         var s = Db.Settings(con);
@@ -178,7 +179,7 @@ public static class Sales
             (string, object?)[] head =
             [
                 ("$n", bill.Lines.Count), ("$g", bill.Gross), ("$d", Money.R2(bill.Discount)), ("$r", bill.RoundOff),
-                ("$t", payable), ("$m", pay.Mode), ("$te", pay.Cash > 0 ? pay.Tendered ?? pay.Cash : null), ("$c", custName),
+                ("$t", payable), ("$m", pay.Mode), ("$te", pay.Cash > 0 ? pay.Tendered ?? pay.Cash : null), ("$c", custName ?? label),
             ];
             if (sid == 0)
                 sid = Db.Insert(con, """

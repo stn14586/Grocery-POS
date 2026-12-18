@@ -23,6 +23,7 @@ public static class Db
         ["expiry_alert_days"] = "30",
         ["allow_negative_stock"] = "1",
         ["lan_owner_only"] = "1",
+        ["phone_billing"] = "1",        // 1 = the VSV Bill phone app may make bills (its Today view works either way)
         ["printer_name"] = "",          // WinForms app: empty = Windows default printer
         ["print_on_save"] = "1",        // WinForms app: 1 = print the bill when it is saved (0 = only F7, like vvmbill)
         ["online_lookup"] = "1",        // WinForms app: 1 = a new barcode is looked up on Open Food Facts (only the number is sent)

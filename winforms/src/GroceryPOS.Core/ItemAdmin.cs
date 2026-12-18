@@ -175,7 +175,7 @@ public static class ShopSettings
                 case "owner_pin" when v.Length is < 4 or > 8 || !v.All(char.IsAsciiDigit): throw new PosException("Owner PIN: 4 to 8 digits");
                 case "receipt_width_mm" when v is not ("80" or "58"): throw new PosException("Paper width is 80 or 58 mm");
                 case "expiry_alert_days" when !int.TryParse(v, out var d) || d is < 0 or > 365: throw new PosException("Expiry warning: 0 to 365 days");
-                case "allow_negative_stock" or "print_on_save" or "lan_owner_only" or "online_lookup" when v is not ("0" or "1"): throw new PosException($"{k}: 0 or 1");
+                case "allow_negative_stock" or "print_on_save" or "lan_owner_only" or "online_lookup" or "phone_billing" when v is not ("0" or "1"): throw new PosException($"{k}: 0 or 1");
                 case "upi_id" when v.Length > 0 && (!v.Contains('@') || v.Contains(' ')): throw new PosException("UPI ID looks like name@bank (no spaces)");
                 case "bill_prefix" when v.Length is 0 or > 4 || !v.All(char.IsAsciiLetterOrDigit): throw new PosException("Bill prefix: 1 to 4 letters or digits");
                 case "shop_gstin" when v.Length > 0 && v.Length != 15: throw new PosException("GSTIN has 15 characters (or leave it empty)");

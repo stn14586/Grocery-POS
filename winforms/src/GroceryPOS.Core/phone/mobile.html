@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0f5132">
+<title>VSV Bill</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+ body { background: #eef1ec; padding-bottom: 150px }
+ header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: var(--brand-2); color: #fff; padding: 10px 12px }
+ header b { flex: 1; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+ header button { background: rgba(255,255,255,.14); color: #fff; border: 0; padding: 7px 10px; font-size: 13px }
+ main { max-width: 560px; padding: 10px }
+ #login { max-width: 320px; margin: 16vh auto; text-align: center }
+ .scanbar { display: flex; gap: 8px }
+ .scanbar input { flex: 1; font-size: 18px; min-width: 0 }
+ #micBtn, #smic { font-size: 20px; padding: 6px 12px }
+ #camBtn { width: 100%; font-size: 20px; padding: 16px; margin-bottom: 10px }
+ .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+ .line .nm { font-weight: 600 } .line .amt { font-weight: 700; text-align: right }
+ .line .meta { color: var(--muted); font-size: 13px }
+ .qty { display: flex; align-items: center; gap: 6px; justify-content: flex-end }
+ .qty button { width: 38px; height: 38px; padding: 0; font-size: 20px }
+ .qty input { width: 70px; text-align: center; font-size: 16px; padding: 6px }
+ footer { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 12px; box-shadow: 0 -2px 8px rgba(0,0,0,.06) }
+ footer .tot { display: flex; justify-content: space-between; align-items: baseline; max-width: 560px; margin: 0 auto }
+ footer .tot b { font-size: 26px }
+ footer .pay { display: flex; gap: 6px; max-width: 560px; margin: 8px auto 0 }
+ footer .pay button { flex: 1 } footer .pay button.on { background: var(--soft); border-color: var(--brand); color: var(--brand-2) }
+ #save { flex: 1.4 !important }
+ .opt { display: flex; justify-content: space-between; width: 100%; margin: 6px 0; padding: 14px; text-align: left }
+ .opt .p { font-size: 18px }
+ .done { text-align: center } .done .v { font-size: 34px; font-weight: 800 } .done svg { width: 220px; height: 220px }
+ .modal { width: min(94vw, 480px) }
+ .res td { padding: 10px 4px; border-bottom: 1px solid var(--line) }
+</style>
+</head>
+<body>
+<div id="login" class="panel">
+ <h2>VSV Bill</h2>
+ <p class="small muted">Enter the owner PIN (same as on the shop PC)</p>
+ <input id="pin" type="password" inputmode="numeric" placeholder="PIN" style="width:100%;font-size:22px;text-align:center">
+ <button id="go" class="primary big" style="width:100%;margin-top:10px">Open</button>
+ <p><a href="#" id="pcLink" style="display:none">Change PC address</a></p>
+</div>
+<div id="app" style="display:none">
+ <header><b id="shop">VSV Bill</b><button id="ownerBtn">Today</button><button id="pcBtn" style="display:none">PC</button><button id="lockBtn">Lock</button></header>
+ <main>
+  <button id="camBtn" class="primary">📷 Scan barcode</button>
+  <div class="scanbar">
+   <input id="code" inputmode="numeric" placeholder="Barcode / PLU (3*code for 3)" autocomplete="off">
+   <button id="addBtn">Add</button>
+   <button id="findBtn">Search</button>
+   <button id="micBtn" style="display:none" title="Say the item name">🎤</button>
+  </div>
+  <div class="panel" style="margin-top:10px;padding:4px 12px">
+   <div id="lines"></div>
+   <p id="empty" class="muted small" style="text-align:center;padding:16px 0">Scan an item to start the bill</p>
+  </div>
+  <div class="row small" style="margin-top:10px;justify-content:space-between">
+   <label style="flex-direction:row;align-items:center;gap:6px">Bill discount ₹ <input id="disc" type="number" step="0.5" min="0" value="0" style="width:90px"></label>
+   <a href="#" id="clearBtn" class="small">Clear bill</a>
+  </div>
+ </main>
+ <footer>
+  <div class="tot"><span class="small muted" id="sub">0 items</span><b>₹<span id="total">0.00</span></b></div>
+  <div class="pay">
+   <button data-m="CASH" class="on">Cash</button><button data-m="UPI">UPI</button><button data-m="CARD">Card</button>
+   <button id="save" class="primary">Save bill</button>
+  </div>
+ </footer>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// Phone billing for the VSV Android app. Everything goes through the PIN-protected /api/owner/ API
+// on the shop PC, which applies the same MRP, batch and stock rules as the counter.
+const native = window.VSVAndroid;                 // set by the Android app (camera scanner)
+let pin = localStorage.getItem("vsv_pin") || "";
+let bill = [], mode = "CASH";
+const papi = (path, opts = {}) => api(path, { ...opts, headers: { "X-PIN": pin } });
+
+async function start() {
+  try {
+    const info = await papi("/api/owner/info");
+    localStorage.setItem("vsv_pin", pin); sessionStorage.setItem("pin", pin);
+    $("#login").style.display = "none"; $("#app").style.display = "";
+    $("#shop").textContent = info.shop || "VSV Bill";
+    if (!info.phone_billing) { $("#app main").innerHTML = "<div class='panel'><p>Billing from the phone is turned off on the shop PC (Settings → Android app can make bills).</p></div>"; $("footer").style.display = "none"; }
+  } catch (e) {
+    $("#login").style.display = ""; $("#app").style.display = "none";
+    if (e.status === 401) { localStorage.removeItem("vsv_pin"); if (pin) toast("Wrong PIN", true); }
+    else toast("Cannot reach the shop PC: " + e.message, true);
+  }
+}
+
+// ---------------------------------------------------------------- scanning
+function startCamera() {
+  if (native && native.scan) return native.scan();
+  toast("Camera scanning works in the VSV Bill app. Type the code instead.", true);
+}
+window.onNativeScan = code => doScan(code);       // called by the Android app with the barcode text
+window.onNativeScanError = msg => toast(msg, true);
+
+async function doScan(raw, byId) {
+  raw = String(raw || "").trim(); if (!raw && !byId) return;
+  let qty = 1, code = raw;
+  const mm = raw.match(/^(\d+(?:\.\d+)?)\s*[*xX]\s*(.*)$/);
+  if (mm) { qty = parseFloat(mm[1]); code = mm[2]; }
+  try {
+    const res = await papi("/api/owner/scan?" + (byId ? "item_id=" + byId : "code=" + encodeURIComponent(code)));
+    if (res.status === "choose") return chooseOption(res, qty);
+    const line = res.line;
+    // Loose items by PLU ask for the weight; scale labels (start with 2) already carry it.
+    if (line.sold_by_weight && line.qty === 1 && !/^2\d{12}$/.test(code)) return askWeight(line);
+    addLine({ ...line, qty: line.qty * qty });
+  } catch (e) { toast(e.message, true); if (native && native.vibrate) native.vibrate(); }
+}
+
+// Different MRPs in stock: the person picks the MRP printed on the pack in hand.
+function chooseOption(res, qty) {
+  const m = modal(`<h2>${esc(res.item.name)}</h2><p class="muted small">Different MRPs are in stock. Pick the MRP printed on this pack:</p>
+    ${res.options.map((o, i) => `<button class="opt" data-o="${i}"><span>MRP ₹${money(o.mrp)}<br><span class="small muted">${o.batch_no ? "batch " + esc(o.batch_no) + " · " : ""}stock ${+(+o.stock).toFixed(3)}${o.expiry ? " · exp " + o.expiry : ""}</span></span>
+      <span class="p">₹${money(o.price)}</span></button>`).join("")}
+    <button style="width:100%;margin-top:6px" onclick="closeModal()">Cancel</button>`);
+  $$(".opt", m).forEach(b => b.onclick = () => {
+    const o = res.options[+b.dataset.o]; closeModal();
+    const line = { ...res.item, batch_id: o.batch_id, mrp: o.mrp, price: o.price };
+    if (res.item.sold_by_weight && res.item.qty === 1) return askWeight(line);
+    addLine({ ...line, qty: qty * (res.item.qty || 1) });
+  });
+}
+
+function askWeight(line) {
+  const m = modal(`<h2>${esc(line.name)}</h2><p class="muted">₹${money(line.price)} per kg</p>
+    <label>Weight in grams <input id="w" type="number" inputmode="decimal" min="0" style="font-size:24px"></label>
+    <div class="row" style="margin-top:8px">${[100, 250, 500, 1000].map(g => `<button data-g="${g}">${g >= 1000 ? g / 1000 + " kg" : g + " g"}</button>`).join("")}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button onclick="closeModal()">Cancel</button><button class="primary" id="wok">Add</button></div>`);
+  const w = $("#w", m); w.focus();
+  const ok = grams => { const kg = Math.round(grams) / 1000; if (!(kg > 0)) return toast("Enter a weight", true); closeModal(); addLine({ ...line, qty: kg }); };
+  $$("[data-g]", m).forEach(b => b.onclick = () => ok(+b.dataset.g));
+  $("#wok", m).onclick = () => ok(parseFloat(w.value));
+  w.onkeydown = e => { if (e.key === "Enter") ok(parseFloat(w.value)); };
+}
+
+function addLine(line) {
+  const same = bill.findIndex(l => l.item_id === line.item_id && l.batch_id === line.batch_id &&
+    l.pack_qty === line.pack_qty && l.price === line.price && !l.sold_by_weight);
+  if (same >= 0) bill[same].qty = +(bill[same].qty + line.qty).toFixed(3); else bill.push(line);
+  if (native && native.beep) native.beep();
+  render();
+}
+
+// Search by name. Voice input fills it in: "3 hamam soap" searches "hamam soap" and adds 3.
+function search(text = "", qty = 1) {
+  const canTalk = native && native.listen;
+  const m = modal(`<h2>Search item</h2><div class="scanbar"><input id="sq" style="font-size:18px" placeholder="Name, brand or PLU">
+    ${canTalk ? `<button id="smic" title="Say the item name">🎤</button>` : ""}</div>
+    <p id="sqty" class="small muted" style="display:none"></p>
+    <table class="small res"><tbody id="sr"></tbody></table><button style="width:100%;margin-top:8px" onclick="closeModal()">Close</button>`);
+  let rows = [];
+  const q = $("#sq", m);
+  const showQty = () => { $("#sqty", m).style.display = qty > 1 ? "" : "none"; $("#sqty", m).textContent = `Quantity ${qty}: tap the item to add`; };
+  q.oninput = async () => {
+    const asked = q.value;
+    let found = await papi("/api/owner/items?q=" + encodeURIComponent(asked));
+    // Speech may add words the item name lacks ("1 kg" vs "1kg"): retry with fewer words.
+    for (let w = asked.trim().split(/\s+/); !found.length && w.length > 1; ) {
+      w = w.slice(0, -1);
+      found = await papi("/api/owner/items?q=" + encodeURIComponent(w.join(" ")));
+    }
+    if (q.value !== asked) return;               // a newer search is running
+    rows = found;
+    $("#sr").innerHTML = rows.length ? rows.map((r, i) => `<tr data-i="${i}"><td>${esc(r.name)} <span class="muted">${esc(r.brand || "")}</span></td>
+      <td class="n">${r.price != null ? "₹" + money(r.price) : "<span class='tag warn'>no price</span>"}</td></tr>`).join("")
+      : asked.trim() ? `<tr><td class="muted">No item matches "${esc(asked)}"</td></tr>` : "";
+  };
+  $("#sr", m).onclick = e => { const tr = e.target.closest("tr[data-i]"); if (!tr) return; closeModal(); doScan(qty > 1 ? qty + "*" : "", rows[+tr.dataset.i].id); };
+  if (canTalk) $("#smic", m).onclick = () => native.listen("Say the item name");
+  window.onSearchSpeech = (t, n) => { q.value = t; qty = n; showQty(); q.oninput(); };
+  showQty();
+  if (text) { q.value = text; q.oninput(); } else q.focus();
+}
+
+// ---------------------------------------------------------------- voice (phone's free Google voice typing)
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function parseSpoken(said) {
+  let t = String(said || "").trim().toLowerCase(), qty = 1;
+  const m = t.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(.+)$/);
+  if (m) { qty = NUM_WORDS[m[1]] || parseInt(m[1], 10); t = m[2]; }
+  return { text: t, qty: qty > 0 && qty < 1000 ? qty : 1 };
+}
+window.onNativeSpeech = said => {
+  const { text, qty } = parseSpoken(said);
+  if (!text) return;
+  if ($("#sq")) window.onSearchSpeech(text, qty); else search(text, qty);
+};
+window.onNativeSpeechError = msg => toast(msg, true);
+
+// ---------------------------------------------------------------- bill
+function totals() {
+  const gross = bill.reduce((s, l) => s + Math.round(l.qty * l.price * 100) / 100, 0);
+  const mrpTotal = bill.reduce((s, l) => s + l.qty * l.mrp, 0);
+  const disc = Math.min(Math.max(parseFloat($("#disc").value) || 0, 0), gross);
+  return { gross, disc, pay: Math.round(gross - disc), saved: mrpTotal - gross + disc };
+}
+
+function render() {
+  $("#empty").style.display = bill.length ? "none" : "";
+  $("#lines").innerHTML = bill.map((l, i) => `<div class="line">
+    <div><div class="nm">${esc(l.name)}</div><div class="meta">MRP ₹${money(l.mrp)} · Rate ₹${money(l.price)}${l.sold_by_weight ? "/kg" : ""}</div></div>
+    <div class="amt">₹${money(l.qty * l.price)}</div>
+    <div class="meta"><a href="#" data-del="${i}">remove</a></div>
+    <div class="qty">${l.sold_by_weight ? `<span>${+(l.qty * 1000).toFixed(0)} g</span>` :
+      `<button data-dec="${i}">−</button><input data-i="${i}" type="number" inputmode="decimal" value="${l.qty}"><button data-inc="${i}">+</button>`}</div>
+  </div>`).join("");
+  renderTotals();
+}
+function renderTotals() {
+  const t = totals();
+  $("#total").textContent = money(t.pay);
+  $("#sub").textContent = `${bill.length} item${bill.length === 1 ? "" : "s"}` + (t.saved > 0.5 ? ` · saved ₹${money(t.saved)}` : "");
+}
+
+$("#lines").onclick = e => {
+  const d = e.target.dataset;
+  if (d.del !== undefined) { e.preventDefault(); bill.splice(+d.del, 1); }
+  else if (d.inc !== undefined) bill[+d.inc].qty += 1;
+  else if (d.dec !== undefined) { const l = bill[+d.dec]; l.qty -= 1; if (l.qty <= 0) bill.splice(+d.dec, 1); }
+  else return;
+  render();
+};
+$("#lines").onchange = e => { if (e.target.dataset.i === undefined) return; const i = +e.target.dataset.i, v = parseFloat(e.target.value);
+  if (v > 0) bill[i].qty = v; else bill.splice(i, 1); render(); };
+
+async function save() {
+  if (!bill.length) return toast("Bill is empty", true);
+  const t = totals();
+  $("#save").disabled = true;
+  try {
+    const r = await papi("/api/owner/sales", { body: { lines: bill, discount: t.disc, payment_mode: mode } });
+    bill = []; $("#disc").value = 0; render();
+    showDone(r.sale_id);
+  } catch (e) { toast(e.message, true); }
+  $("#save").disabled = false;
+}
+
+async function showDone(id) {
+  const s = await papi("/api/owner/sales/" + id);
+  const showQr = s.payment_mode === "UPI" && s.upi_qr;
+  modal(`<div class="done"><p class="muted">Bill ${esc(s.bill_no)} saved · ${esc(s.payment_mode)}</p>
+    <div class="v">₹${money(s.total)}</div>
+    ${showQr ? `<p>Customer scans to pay</p>${s.upi_qr}` : s.payment_mode === "UPI" ? "<p class='small muted'>Add the shop UPI ID in PC Settings to show a QR here.</p>" : ""}
+    ${s.savings > 0 ? `<p><b>Customer saved ₹${money(s.savings)}</b></p>` : ""}
+    <p class="small muted">Reprint it on the shop PC: Billing → F2 bills.</p>
+    <button class="primary big" style="width:100%" onclick="closeModal();setMode('CASH')">Next bill</button></div>`);
+}
+
+function setMode(m) { mode = m; $$("footer .pay [data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === m)); }
+$$("footer .pay [data-m]").forEach(b => b.onclick = () => setMode(b.dataset.m));
+$("#disc").oninput = renderTotals;
+$("#save").onclick = save;
+$("#camBtn").onclick = startCamera;
+$("#findBtn").onclick = () => search();
+if (native && native.listen) { $("#micBtn").style.display = ""; $("#micBtn").onclick = () => native.listen("Say the item name"); }
+$("#addBtn").onclick = () => { const v = $("#code").value; $("#code").value = ""; doScan(v); };
+$("#code").onkeydown = e => { if (e.key === "Enter") $("#addBtn").click(); };
+$("#clearBtn").onclick = e => { e.preventDefault(); if (bill.length && confirm("Clear this bill?")) { bill = []; render(); } };
+$("#ownerBtn").onclick = () => { sessionStorage.setItem("pin", pin); location.href = "/owner"; };
+$("#lockBtn").onclick = () => { localStorage.removeItem("vsv_pin"); sessionStorage.clear(); pin = ""; location.reload(); };
+$("#go").onclick = () => { pin = $("#pin").value; start(); };
+$("#pin").onkeydown = e => { if (e.key === "Enter") $("#go").click(); };
+if (native && native.changeServer) {
+  $("#pcBtn").style.display = $("#pcLink").style.display = "";
+  $("#pcBtn").onclick = $("#pcLink").onclick = e => { e.preventDefault(); if (!bill.length || confirm("Leave this bill and change the PC?")) native.changeServer(); };
+}
+if (!native) $("#camBtn").textContent = "📷 Scan (in the VSV Bill app)";
+render();
+if (pin) start();
+</script>
+</body>
+</html>
