@@ -11,6 +11,7 @@ import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,6 +36,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.window.OnBackInvokedDispatcher;
 
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
@@ -84,6 +86,11 @@ public class MainActivity extends Activity {
         });
         root.setBackgroundColor(Color.parseColor("#0F5132"));
         setContentView(root);
+        // Android 13+ (and always on Android 16) delivers Back here instead of onBackPressed().
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         String server = prefs().getString(KEY_SERVER, "");
         if (server.isEmpty()) showSetup(null);
         else showWeb(server);
@@ -354,11 +361,16 @@ public class MainActivity extends Activity {
         if (web != null) web.evaluateJavascript("window." + fn + " && window." + fn + "(" + JSONObject.quote(arg) + ")", null);
     }
 
+    /** Back goes back a page in the billing screen; on the first page it leaves the app. */
+    private void handleBack() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else finish();
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        handleBack();
     }
 
     @Override

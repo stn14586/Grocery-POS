@@ -10,12 +10,12 @@ def ks = System.getenv("VSV_KEYSTORE")
 
 android {
     namespace "com.vsv.bill"
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.vsv.bill"
         minSdk 26
-        targetSdk 35
+        targetSdk 36
         versionCode appVersionCode
         versionName appVersion
     }

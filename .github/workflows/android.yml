@@ -1,5 +1,6 @@
 # Builds the VSV Bill Android app (android/) into an APK.
-# - Every push / pull request that touches android/: build and keep the APK as a run artifact.
+# - Every push / pull request that touches android/: build the APK (phone install) and the
+#   AAB (Google Play upload) and keep both as a run artifact.
 # - Tag v* (same tag as the Windows installer): also attach VSV-Bill-x.y.z.apk to the GitHub Release.
 # - Actions tab -> "Android app" -> "Run workflow": build an APK any time.
 # Signing: repository secrets ANDROID_KEYSTORE_B64 (base64 .jks) and ANDROID_KEYSTORE_PASSWORD.
@@ -50,13 +51,15 @@ jobs:
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --refresh-dependencies assembleRelease
+          ./gradlew --no-daemon --refresh-dependencies assembleRelease bundleRelease
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/VSV-Bill-${{ steps.v.outputs.version }}.apk"
+          # The .aab is what Google Play Console takes (Play signs the final app; this key is the upload key).
+          cp app/build/outputs/bundle/release/app-release.aab "out/VSV-Bill-${{ steps.v.outputs.version }}.aab"
       - uses: actions/upload-artifact@v4
         with:
           name: VSV-Bill-${{ steps.v.outputs.version }}
-          path: android/out/*.apk
+          path: android/out/*
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
