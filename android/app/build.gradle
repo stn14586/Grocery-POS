@@ -47,6 +47,8 @@ android {
 }
 
 dependencies {
-    // Google code scanner: camera barcode scanning without the camera permission.
-    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"
+    // ZXing barcode scanner, inside the app: works with no internet and no Google Play services download
+    // (the old Google code scanner had to download a module first and said "Scanner not ready" on the PC hotspot).
+    // Pure Java, so nothing to align for 16 KB page-size phones.
+    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
 }

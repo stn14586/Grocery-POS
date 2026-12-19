@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>VSV Bill</title>
+<style>
+ :root { --brand: #146c43; --brand-2: #0f5132; --soft: #e3f1e8; --line: #dde3dc; --muted: #66706a; --bad: #b42318; --warn: #b54708; --ink: #1d2320 }
+ * { box-sizing: border-box }
+ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #eef1ec; padding-bottom: 150px; font-size: 16px }
+ button { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink) }
+ button.primary { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600 }
+ button:disabled { opacity: .5 }
+ input, select { font: inherit; padding: 9px 10px; border: 1px solid #c8d0c7; border-radius: 8px; background: #fff; min-width: 0 }
+ label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); margin-top: 8px }
+ label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--ink) }
+ a { color: var(--brand) }
+ .muted { color: var(--muted) } .small { font-size: 13px } .bad { color: var(--bad) } .n { text-align: right; white-space: nowrap }
+ .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+ .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px }
+ header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: var(--brand-2); color: #fff; padding: 10px 12px }
+ header b { flex: 1; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+ header button { background: rgba(255,255,255,.14); color: #fff; border: 0; padding: 7px 10px; font-size: 13px }
+ #pill { font-size: 12px; border-radius: 20px; padding: 4px 9px; background: rgba(255,255,255,.18); white-space: nowrap }
+ #pill.off { background: #b54708 } #pill.err { background: #b42318 }
+ main { max-width: 560px; margin: 0 auto; padding: 10px }
+ .scanbar { display: flex; gap: 8px }
+ .scanbar input { flex: 1; font-size: 18px }
+ #camBtn { width: 100%; font-size: 20px; padding: 16px; margin-bottom: 10px }
+ .line { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+ .line .nm { font-weight: 600 } .line .amt { font-weight: 700; text-align: right }
+ .line .meta { color: var(--muted); font-size: 13px }
+ .qty { display: flex; align-items: center; gap: 6px; justify-content: flex-end }
+ .qty button { width: 38px; height: 38px; padding: 0; font-size: 20px }
+ .qty input { width: 70px; text-align: center; padding: 6px }
+ footer { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 12px; box-shadow: 0 -2px 8px rgba(0,0,0,.06) }
+ footer .tot { display: flex; justify-content: space-between; align-items: baseline; max-width: 560px; margin: 0 auto }
+ footer .tot b { font-size: 26px }
+ footer .pay { display: flex; gap: 6px; max-width: 560px; margin: 8px auto 0 }
+ footer .pay button { flex: 1 } footer .pay button.on { background: var(--soft); border-color: var(--brand); color: var(--brand-2); font-weight: 600 }
+ #save { flex: 1.4 !important }
+ .back { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 4vh 0 }
+ .modal { background: #fff; border-radius: 12px; padding: 16px; width: min(94vw, 480px) }
+ .modal h2 { margin: 0 0 6px; font-size: 20px }
+ .opt { display: flex; justify-content: space-between; width: 100%; margin: 6px 0; padding: 14px; text-align: left }
+ .opt .p { font-size: 18px }
+ .done { text-align: center } .done .v { font-size: 34px; font-weight: 800 } .done img { width: 230px; height: 230px }
+ .res td { padding: 10px 4px; border-bottom: 1px solid var(--line) }
+ .q { padding: 10px 0; border-bottom: 1px solid var(--line) }
+ .tag { font-size: 12px; padding: 2px 7px; border-radius: 10px; background: var(--soft); color: var(--brand-2) }
+ .tag.warn { background: #fef0c7; color: var(--warn) } .tag.bad { background: #fee4e2; color: var(--bad) }
+ #toast { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); background: #1d2320; color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 40; max-width: 92vw; display: none; text-align: center }
+ #toast.bad { background: var(--bad) }
+ .menu button { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 14px }
+</style>
+</head>
+<body>
+<header><b id="shop">VSV Bill</b><span id="pill">…</span><button id="menuBtn">Menu</button></header>
+<main>
+ <div id="off" class="panel" style="display:none;margin-bottom:10px"></div>
+ <button id="camBtn" class="primary">📷 Scan barcode</button>
+ <div class="scanbar">
+  <input id="code" inputmode="numeric" placeholder="Barcode / PLU (3*code for 3)" autocomplete="off">
+  <button id="addBtn">Add</button>
+  <button id="findBtn">Search</button>
+  <button id="micBtn" style="display:none" title="Say the item name">🎤</button>
+ </div>
+ <div class="panel" style="margin-top:10px;padding:4px 12px">
+  <div id="lines"></div>
+  <p id="empty" class="muted small" style="text-align:center;padding:16px 0">Scan an item to start the bill</p>
+ </div>
+ <div class="row small" style="margin-top:10px;justify-content:space-between">
+  <label style="flex-direction:row;align-items:center;gap:6px;margin:0">Bill discount ₹ <input id="disc" type="number" step="0.5" min="0" value="0" style="width:90px"></label>
+  <a href="#" id="clearBtn">Clear bill</a>
+ </div>
+ <p class="small muted" style="text-align:center;margin-top:14px"><a href="#" id="newBtn">+ New item</a> · <a href="#" id="queueBtn">Bills on this phone</a></p>
+</main>
+<footer>
+ <div class="tot"><span class="small muted" id="sub">0 items</span><b>₹<span id="total">0</span></b></div>
+ <div class="pay">
+  <button data-m="CASH" class="on">Cash</button><button data-m="UPI">UPI</button><button data-m="CARD">Card</button>
+  <button id="save" class="primary">Save bill</button>
+ </div>
+</footer>
+<div id="toast"></div>
+<script>
+// VSV Bill phone billing that works with or without the shop PC.
+// The items, barcodes and batch prices are a copy from the PC (VSVAndroid.catalog()). Bills and new items are saved on
+// the phone (VSVAndroid.addBill / addItem) and the app sends them to the PC when it is in reach; the PC checks them again.
+// Shop rules kept here too: never above the MRP, an MRP picker when batches differ, barcodes are text, EAN check digit,
+// PLU codes and scale labels that start with 2.
+"use strict";
+const native = window.VSVAndroid || null;
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = v => (+v || 0).toFixed(2);
+const r2 = x => Math.round((x + 1e-9) * 100) / 100;
+const num = v => +(+v).toFixed(3);
+
+let cat = { items: [], barcodes: [] }, byCode = new Map(), byPlu = new Map(), items = [];
+let bill = [], mode = "CASH", status = {};
+
+function toast(msg, bad) {
+  const t = $("#toast"); t.textContent = msg; t.className = bad ? "bad" : ""; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", bad ? 4500 : 2500);
+}
+window.toast = toast;
+function modal(html) {
+  closeModal();
+  const b = document.createElement("div"); b.className = "back"; b.innerHTML = `<div class="modal">${html}</div>`;
+  b.onclick = e => { if (e.target === b) closeModal(); };
+  document.body.appendChild(b); return b;
+}
+function closeModal() { $$(".back").forEach(b => b.remove()); window.onSearchSpeech = null; }
+window.onBack = () => { if ($(".back")) { closeModal(); return true; } return false; };
+const ask = (msg) => confirm(msg);
+
+// ---------------------------------------------------------------- barcodes (same rules as the PC: Barcode.cs)
+const allDigits = s => /^\d+$/.test(s);
+function checkDigit(body) { let t = 0; for (let i = 0; i < body.length; i++) t += (+body[body.length - 1 - i]) * (i % 2 === 0 ? 3 : 1); return (10 - t % 10) % 10; }
+const gtinLen = s => [8, 12, 13, 14].includes(s.length);
+const isGtin = c => allDigits(c) && gtinLen(c) && checkDigit(c.slice(0, -1)) === +c.slice(-1);
+const isMisread = c => allDigits(c) && gtinLen(c) && !isGtin(c);
+const normalise = raw => String(raw ?? "").trim().replace(/[^0-9A-Za-z]/g, "");
+// In-store scale label: PP CCCCC WWWWW K (prefix 21-29, PLU, grams, check digit).
+function parseScale(c) {
+  if (c.length !== 13 || !allDigits(c) || !/^2[1-9]/.test(c) || !isGtin(c)) return null;
+  return { plu: c.substr(2, 5).replace(/^0+/, "") || "0", kg: parseInt(c.substr(7, 5), 10) / 1000 };
+}
+
+// ---------------------------------------------------------------- the phone's copy of the items
+function load() {
+  try { cat = JSON.parse(native ? native.catalog() : "{}"); } catch (e) { cat = {}; }
+  cat.items = cat.items || []; cat.barcodes = cat.barcodes || [];
+  let queue = { items: [], bills: [] };
+  try { queue = JSON.parse(native ? native.queue() : "{}"); } catch (e) { }
+  byCode = new Map(); byPlu = new Map();
+  const byId = new Map();
+  items = cat.items.map(i => ({ ...i, opts: (i.opts || []).map(o => ({ ...o })) }));
+  for (const i of items) { byId.set(i.id, i); if (i.plu) byPlu.set(String(i.plu), i); }
+  for (const [code, id, pack] of cat.barcodes) { const it = byId.get(id); if (it) byCode.set(String(code), { item: it, pack: +pack || 1 }); }
+  // items made on this phone and not yet on the PC
+  for (const q of queue.items || []) addLocalItem(q);
+  // stock taken by bills still waiting for the PC (the copy is from before them)
+  for (const b of queue.bills || []) for (const l of b.lines || []) {
+    const it = l.item_id ? byId.get(l.item_id) : null, o = it && it.opts.find(o => o.b === l.batch_id);
+    if (o) o.stock = num(o.stock - l.qty * (l.pack_qty || 1));
+  }
+  $("#shop").textContent = cat.shop || "VSV Bill";
+  const offBox = $("#off");
+  if (cat.phone_billing === false) { offBox.style.display = ""; offBox.innerHTML = "Billing from the phone is turned off on the shop PC (Settings → phone can make bills). Bills made here are kept on the phone until it is turned on."; }
+  else offBox.style.display = "none";
+}
+function addLocalItem(q) {
+  if (q.barcode && byCode.has(q.barcode)) return byCode.get(q.barcode).item;
+  const it = { id: null, uid: q.uid, name: q.name, brand: "", plu: q.plu || null, sbw: !!q.sold_by_weight, local: true,
+    opts: [{ b: null, mrp: +q.mrp, price: +q.price, stock: 0 }] };
+  items.push(it);
+  if (q.barcode) byCode.set(q.barcode, { item: it, pack: 1 });
+  if (q.plu) byPlu.set(String(q.plu), it);
+  return it;
+}
+
+/** What a scanned / typed code is: {item, pack, scale} or {error, kind, code}. */
+function find(raw) {
+  const code = normalise(raw);
+  if (!code) return { error: "Empty code", kind: "empty", code };
+  const scale = parseScale(code);
+  if (scale) {
+    const it = byPlu.get(scale.plu);
+    return it ? { item: it, pack: 1, scale } : { error: `Scale label PLU ${scale.plu} is not set up`, kind: "scale", code, plu: scale.plu };
+  }
+  const tries = [code];
+  if (code.length === 12) tries.push("0" + code);                     // UPC-A read as 12 digits, saved as EAN-13
+  if (code.length === 13 && code[0] === "0") tries.push(code.slice(1));
+  for (const c of tries) { const b = byCode.get(c); if (b) return { item: b.item, pack: b.pack }; }
+  const p = byPlu.get(code);
+  if (p) return { item: p, pack: 1 };
+  if (isMisread(code)) return { error: `Misread barcode ${code} (check digit wrong) - scan again`, kind: "misread", code };
+  return { error: `Unknown code ${code}`, kind: "unknown", code };
+}
+
+// ---------------------------------------------------------------- scanning
+function startCamera() { if (native) native.scan(); else toast("Camera scanning works in the VSV Bill app", true); }
+window.onNativeScan = code => doScan(code);
+window.onNativeScanError = msg => toast(msg, true);
+function buzz() { if (native) native.vibrate(); }
+
+function doScan(raw) {
+  raw = String(raw || "").trim(); if (!raw) return;
+  let qty = 1, code = raw;
+  const mm = raw.match(/^(\d+(?:\.\d+)?)\s*[*xX]\s*(.+)$/);
+  if (mm) { qty = parseFloat(mm[1]); code = mm[2]; }
+  const f = find(code);
+  if (f.error) {
+    buzz();
+    if (f.kind === "unknown" || f.kind === "scale") {
+      const c = normalise(code), isPlu = f.kind === "scale" || c.length <= 6;
+      if (ask(`${f.error}.\n\nAdd it as a new item now?`))
+        return newItem(isPlu ? { plu: f.plu || c, loose: f.kind === "scale" } : { barcode: c });
+      return;
+    }
+    return toast(f.error, true);
+  }
+  useItem(f.item, f.pack, f.scale ? f.scale.kg : qty, !!f.scale);
+}
+
+/** Price choice (MRP picker), weight, then the line. */
+function useItem(it, pack, qty, weighed) {
+  const opts = it.opts.map(o => ({ ...o, mrp: r2(o.mrp * pack), price: r2(o.price * pack) }));
+  if (!opts.length) { buzz(); return toast(`${it.name} has no price yet. Give it a price on the shop PC (Purchase or Items F5).`, true); }
+  const go = o => {
+    const line = { item_id: it.id, item_uid: it.id ? null : it.uid, batch_id: o.b, name: it.name + (pack > 1 ? ` (pack of ${pack})` : ""),
+      mrp: o.mrp, price: o.price, pack_qty: pack, sbw: it.sbw };
+    if (line.price > line.mrp + 1e-9) return toast(`${it.name}: price is above MRP - fix it on the PC`, true);   // never above MRP
+    if (it.sbw && !weighed) return askWeight(line, qty);
+    addLine({ ...line, qty: it.sbw ? qty : qty });
+  };
+  if (opts.length === 1) return go(opts[0]);
+  // Different MRPs in stock: the person picks the MRP printed on the pack in hand.
+  const m = modal(`<h2>${esc(it.name)}</h2><p class="muted small">Different MRPs are in stock. Pick the MRP printed on this pack:</p>
+    ${opts.map((o, i) => `<button class="opt" data-o="${i}"><span>MRP ₹${money(o.mrp)}<br><span class="small muted">${o.no ? "batch " + esc(o.no) + " · " : ""}stock ${num(o.stock)}${o.exp ? " · exp " + esc(o.exp) : ""}</span></span>
+      <span class="p">₹${money(o.price)}</span></button>`).join("")}
+    <button style="width:100%;margin-top:6px" id="cx">Cancel</button>`);
+  $("#cx", m).onclick = closeModal;
+  $$(".opt", m).forEach(b => b.onclick = () => { closeModal(); go(opts[+b.dataset.o]); });
+}
+
+function askWeight(line, times) {
+  const m = modal(`<h2>${esc(line.name)}</h2><p class="muted">₹${money(line.price)} per kg</p>
+    <label>Weight in grams <input id="w" type="number" inputmode="decimal" min="0" style="font-size:24px"></label>
+    <div class="row" style="margin-top:8px">${[100, 250, 500, 1000].map(g => `<button data-g="${g}">${g >= 1000 ? g / 1000 + " kg" : g + " g"}</button>`).join("")}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="cx">Cancel</button><button class="primary" id="wok">Add</button></div>`);
+  const w = $("#w", m); w.focus();
+  const ok = grams => { const kg = Math.round(grams) / 1000; if (!(kg > 0)) return toast("Enter a weight", true); closeModal(); addLine({ ...line, qty: kg }); };
+  $("#cx", m).onclick = closeModal;
+  $$("[data-g]", m).forEach(b => b.onclick = () => ok(+b.dataset.g));
+  $("#wok", m).onclick = () => ok(parseFloat(w.value));
+  w.onkeydown = e => { if (e.key === "Enter") ok(parseFloat(w.value)); };
+}
+
+function addLine(line) {
+  const same = bill.findIndex(l => l.item_id === line.item_id && l.item_uid === line.item_uid && l.batch_id === line.batch_id &&
+    l.pack_qty === line.pack_qty && l.price === line.price && !l.sbw);
+  if (same >= 0) bill[same].qty = num(bill[same].qty + line.qty); else bill.push(line);
+  if (native) native.beep();
+  render();
+}
+
+// ---------------------------------------------------------------- search (on the phone's copy)
+function searchItems(q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const words = q.split(/\s+/);
+  const out = items.filter(i => {
+    const hay = (i.name + " " + (i.brand || "")).toLowerCase();
+    return words.every(w => hay.includes(w)) || String(i.plu || "") === q;
+  });
+  if (allDigits(q)) for (const [c, b] of byCode) if (c.startsWith(q) && !out.includes(b.item)) out.push(b.item);
+  const rank = i => String(i.plu || "") === q ? 0 : i.name.toLowerCase().startsWith(q) ? 1 : 2;
+  return out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 30);
+}
+function search(text = "", qty = 1) {
+  const canTalk = !!native;
+  const m = modal(`<h2>Search item</h2><div class="scanbar"><input id="sq" style="font-size:18px" placeholder="Name, brand or PLU">
+    ${canTalk ? `<button id="smic" title="Say the item name">🎤</button>` : ""}</div>
+    <p id="sqty" class="small muted" style="display:none"></p>
+    <table class="small res" style="width:100%"><tbody id="sr"></tbody></table><button style="width:100%;margin-top:8px" id="cx">Close</button>`);
+  let rows = [];
+  const q = $("#sq", m);
+  const showQty = () => { $("#sqty", m).style.display = qty > 1 ? "" : "none"; $("#sqty", m).textContent = `Quantity ${qty}: tap the item to add`; };
+  q.oninput = () => {
+    let found = searchItems(q.value);
+    // Speech may add words the item name lacks ("1 kg" vs "1kg"): retry with fewer words.
+    for (let w = q.value.trim().split(/\s+/); !found.length && w.length > 1;) { w = w.slice(0, -1); found = searchItems(w.join(" ")); }
+    rows = found;
+    $("#sr", m).innerHTML = rows.length ? rows.map((r, i) => `<tr data-i="${i}"><td>${esc(r.name)} <span class="muted">${esc(r.brand || "")}</span>${r.local ? ' <span class="tag warn">new</span>' : ""}</td>
+      <td class="n">${r.opts.length ? "₹" + money(r.opts[0].price) + (r.opts.length > 1 ? "…" : "") : "<span class='tag warn'>no price</span>"}</td></tr>`).join("")
+      : q.value.trim() ? `<tr><td class="muted">No item matches "${esc(q.value)}". <a href="#" id="mk">Add it as a new item</a></td></tr>` : "";
+    const mk = $("#mk", m); if (mk) mk.onclick = e => { e.preventDefault(); const n = q.value; closeModal(); newItem({ name: n }); };
+  };
+  $("#sr", m).onclick = e => { const tr = e.target.closest("tr[data-i]"); if (!tr) return; const it = rows[+tr.dataset.i]; closeModal(); useItem(it, 1, qty, false); };
+  $("#cx", m).onclick = closeModal;
+  if (canTalk) $("#smic", m).onclick = () => native.listen("Say the item name");
+  window.onSearchSpeech = (t, n) => { q.value = t; qty = n; showQty(); q.oninput(); };
+  showQty();
+  if (text) { q.value = text; q.oninput(); } else q.focus();
+}
+
+// ---------------------------------------------------------------- voice (phone's free Google voice typing)
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function parseSpoken(said) {
+  let t = String(said || "").trim().toLowerCase(), qty = 1;
+  const m = t.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(.+)$/);
+  if (m) { qty = NUM_WORDS[m[1]] || parseInt(m[1], 10); t = m[2]; }
+  return { text: t, qty: qty > 0 && qty < 1000 ? qty : 1 };
+}
+window.onNativeSpeech = said => {
+  const { text, qty } = parseSpoken(said);
+  if (!text) return;
+  if (window.onSearchSpeech) window.onSearchSpeech(text, qty); else search(text, qty);
+};
+window.onNativeSpeechError = msg => toast(msg, true);
+
+// ---------------------------------------------------------------- new item (saved on the phone, sent to the PC)
+function newItem(pre = {}) {
+  const m = modal(`<h2>New item</h2><p class="small muted">Saved on this phone now and added to the shop PC when it is connected. GST 5 %: change it later on the PC (Items F5).</p>
+    <label>Item name <input id="ni_name" value="${esc(pre.name || "")}" autocomplete="off"></label>
+    <label>Barcode <input id="ni_code" inputmode="numeric" value="${esc(pre.barcode || "")}" placeholder="Scan or type (optional)"></label>
+    <div class="row"><label style="flex:1">MRP ₹ <input id="ni_mrp" type="number" inputmode="decimal" step="0.01"></label>
+      <label style="flex:1">Selling price ₹ <input id="ni_price" type="number" inputmode="decimal" step="0.01" placeholder="= MRP"></label></div>
+    <label>Purchase price ₹ (optional) <input id="ni_cost" type="number" inputmode="decimal" step="0.01"></label>
+    <label class="chk"><input id="ni_loose" type="checkbox" ${pre.loose ? "checked" : ""}> Loose item, weighed (prices are per kg)</label>
+    <label>PLU code (for loose items / scale labels) <input id="ni_plu" inputmode="numeric" value="${esc(pre.plu || "")}" placeholder="e.g. 101"></label>
+    <p id="ni_err" class="bad small"></p>
+    <div class="row" style="justify-content:flex-end"><button id="cx">Cancel</button><button id="ni_scan">📷 Barcode</button><button class="primary" id="ni_ok">Save &amp; add to bill</button></div>`);
+  $("#cx", m).onclick = closeModal;
+  const prevScan = window.onNativeScan;
+  $("#ni_scan", m).onclick = () => { window.onNativeScan = c => { window.onNativeScan = prevScan; $("#ni_code", m).value = normalise(c); }; startCamera(); };
+  const closeAll = () => { window.onNativeScan = prevScan; closeModal(); };
+  $("#cx", m).onclick = closeAll;
+  (pre.name ? $("#ni_mrp", m) : $("#ni_name", m)).focus();
+  $("#ni_ok", m).onclick = () => {
+    const err = t => { $("#ni_err", m).textContent = t; buzz(); };
+    const name = $("#ni_name", m).value.trim(), code = normalise($("#ni_code", m).value), plu = normalise($("#ni_plu", m).value);
+    const mrp = r2(parseFloat($("#ni_mrp", m).value) || 0);
+    const price = $("#ni_price", m).value.trim() ? r2(parseFloat($("#ni_price", m).value) || 0) : mrp;
+    const cost = r2(parseFloat($("#ni_cost", m).value) || 0), loose = $("#ni_loose", m).checked;
+    if (!name) return err("Type the item name");
+    if (!(mrp > 0)) return err("Type the MRP printed on the pack");
+    if (!(price > 0)) return err("Selling price must be more than 0");
+    if (price > mrp) return err(`Selling price ₹${money(price)} is above MRP ₹${money(mrp)} - not allowed`);
+    if (cost < 0 || cost > mrp) return err(`Purchase price ₹${money(cost)} is above MRP - check it`);
+    if (code && isMisread(code)) return err(`Barcode ${code} has a wrong check digit - scan it again`);
+    if (code && /^2[1-9]/.test(code) && code.length === 13) return err("Codes starting with 21-29 are scale labels: give the item a PLU instead");
+    if (code && byCode.has(code)) return err(`Barcode ${code} already belongs to ${byCode.get(code).item.name}`);
+    if (plu && byPlu.has(plu)) return err(`PLU ${plu} is already used by ${byPlu.get(plu).name}`);
+    if (loose && !plu && !code) return err("A loose item needs a PLU code");
+    const saved = JSON.parse(native.addItem(JSON.stringify({ name, barcode: code, plu, mrp, price, cost, sold_by_weight: loose })));
+    if (saved.error) return err(saved.error);
+    closeAll();
+    const it = addLocalItem(saved);
+    toast(`${name} saved on the phone`);
+    useItem(it, 1, 1, false);
+    refreshStatus();
+  };
+}
+
+// ---------------------------------------------------------------- bill
+// Same money rules as the PC (BillDraft): line = qty x price to 2 places, payable rounded to the rupee, half to even.
+function roundEven(x) { const f = Math.floor(x), d = x - f; return Math.abs(d - 0.5) < 1e-9 ? (f % 2 === 0 ? f : f + 1) : Math.round(x); }
+function totals() {
+  const gross = r2(bill.reduce((s, l) => s + r2(l.qty * l.price), 0));
+  const mrpTotal = bill.reduce((s, l) => s + l.qty * l.mrp, 0);
+  const disc = Math.min(Math.max(r2(parseFloat($("#disc").value) || 0), 0), gross);
+  const pay = roundEven(r2(gross - disc));
+  return { gross, disc, pay, saved: r2(mrpTotal - gross + disc) };
+}
+function render() {
+  $("#empty").style.display = bill.length ? "none" : "";
+  $("#lines").innerHTML = bill.map((l, i) => `<div class="line">
+    <div><div class="nm">${esc(l.name)}</div><div class="meta">MRP ₹${money(l.mrp)} · Rate ₹${money(l.price)}${l.sbw ? "/kg" : ""}</div></div>
+    <div class="amt">₹${money(r2(l.qty * l.price))}</div>
+    <div class="meta"><a href="#" data-del="${i}">remove</a></div>
+    <div class="qty">${l.sbw ? `<span>${Math.round(l.qty * 1000)} g</span>` :
+      `<button data-dec="${i}">−</button><input data-i="${i}" type="number" inputmode="numeric" value="${l.qty}"><button data-inc="${i}">+</button>`}</div>
+  </div>`).join("");
+  renderTotals();
+}
+function renderTotals() {
+  const t = totals();
+  $("#total").textContent = t.pay.toFixed(0);
+  $("#sub").textContent = `${bill.length} item${bill.length === 1 ? "" : "s"}` + (t.saved > 0.5 ? ` · saved ₹${money(t.saved)}` : "");
+}
+$("#lines").onclick = e => {
+  const d = e.target.dataset;
+  if (d.del !== undefined) { e.preventDefault(); bill.splice(+d.del, 1); }
+  else if (d.inc !== undefined) bill[+d.inc].qty += 1;
+  else if (d.dec !== undefined) { const l = bill[+d.dec]; l.qty -= 1; if (l.qty <= 0) bill.splice(+d.dec, 1); }
+  else return;
+  render();
+};
+$("#lines").onchange = e => {
+  if (e.target.dataset.i === undefined) return;
+  const i = +e.target.dataset.i, v = Math.floor(parseFloat(e.target.value));
+  if (v > 0) bill[i].qty = v; else bill.splice(i, 1); render();
+};
+
+function save() {
+  if (!bill.length) return toast("Bill is empty", true);
+  if (cat.phone_billing === false) return toast("Billing from the phone is turned off on the shop PC", true);
+  const t = totals();
+  const body = { lines: bill.map(l => ({ item_id: l.item_id, item_uid: l.item_uid, batch_id: l.batch_id, name: l.name, qty: l.qty, pack_qty: l.pack_qty, mrp: l.mrp, price: l.price })),
+    discount: t.disc, payment_mode: mode, total: t.pay };
+  const saved = JSON.parse(native.addBill(JSON.stringify(body)));
+  if (saved.error) return toast(saved.error, true);
+  for (const l of bill) {                         // the phone's stock goes down until the PC sends a fresh copy
+    const it = items.find(i => l.item_id ? i.id === l.item_id : i.uid === l.item_uid), o = it && it.opts.find(o => o.b === l.batch_id);
+    if (o) o.stock = num(o.stock - l.qty * (l.pack_qty || 1));
+  }
+  bill = []; $("#disc").value = 0; render(); refreshStatus();
+  showDone(saved);
+}
+function upiLink(id, payee, amount, note) {
+  return `upi://pay?pa=${encodeURIComponent(id)}&pn=${encodeURIComponent(payee)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+}
+function showDone(b) {
+  const qr = b.payment_mode === "UPI" && cat.upi_id ? native.qr(upiLink(cat.upi_id, cat.shop || "", b.total, b.ref)) : "";
+  const m = modal(`<div class="done"><p class="muted">Bill ${esc(b.ref)} saved on the phone · ${esc(b.payment_mode)}</p>
+    <div class="v">₹${money(b.total)}</div>
+    ${qr ? `<p>Customer scans to pay</p><img src="${qr}" alt="UPI QR">` : b.payment_mode === "UPI" ? "<p class='small muted'>Add the shop UPI ID in PC Settings to show a QR here.</p>" : ""}
+    <p class="small muted" id="doneSync">${status.online === "yes" ? "Sending to the shop PC…" : "It goes to the shop PC when the phone is connected."}</p>
+    <button class="primary" style="width:100%;font-size:20px;padding:14px" id="nx">Next bill</button></div>`);
+  $("#nx", m).onclick = () => { closeModal(); setMode("CASH"); };
+}
+
+// ---------------------------------------------------------------- waiting list and sync
+function showQueue() {
+  let q = {};
+  try { q = JSON.parse(native.queue()); } catch (e) { }
+  const bills = q.bills || [], its = q.items || [], done = (q.done || []).slice().reverse();
+  const row = (title, sub, e) => `<div class="q"><div class="row" style="justify-content:space-between"><b>${title}</b>
+      ${e.error ? `<button data-rm="${esc(e.uid)}" class="small">Delete</button>` : ""}</div>
+      <div class="small muted">${sub}</div>${e.error ? `<div class="small bad">PC refused: ${esc(e.error)}</div>` : ""}</div>`;
+  const m = modal(`<h2>Bills on this phone</h2>
+    <p class="small muted">${esc(syncText())}</p>
+    <button class="primary" style="width:100%" id="sn">Sync now</button>
+    <h3 style="margin:14px 0 4px">Waiting for the PC (${bills.length + its.length})</h3>
+    ${its.map(i => row(`New item: ${esc(i.name)}`, `${i.barcode ? "barcode " + esc(i.barcode) + " · " : ""}${i.plu ? "PLU " + esc(i.plu) + " · " : ""}MRP ₹${money(i.mrp)} · ₹${money(i.price)}`, i)).join("")}
+    ${bills.map(b => row(`Bill ${esc(b.ref)} · ₹${money(b.total)}`, `${esc(b.ts)} · ${esc(b.payment_mode)} · ${(b.lines || []).length} items`, b)).join("")}
+    ${bills.length + its.length ? "" : "<p class='small muted'>Nothing waiting: everything is on the PC.</p>"}
+    <h3 style="margin:14px 0 4px">Saved on the PC</h3>
+    ${done.map(d => `<div class="q small"><b>${esc(d.ref)} → PC bill ${esc(d.bill_no)}</b> · ₹${money(d.total)}<div class="muted">${esc(d.ts)} · ${esc(d.payment_mode)}</div></div>`).join("") || "<p class='small muted'>None yet.</p>"}
+    <button style="width:100%;margin-top:10px" id="cx">Close</button>`);
+  $("#cx", m).onclick = closeModal;
+  $("#sn", m).onclick = () => { native.syncNow(); toast("Syncing…"); };
+  $$("[data-rm]", m).forEach(b => b.onclick = () => {
+    if (!ask("Delete this from the phone? It will NOT go to the PC. Only do this after you have entered it on the PC yourself.")) return;
+    native.remove(b.dataset.rm); load(); refreshStatus(); showQueue();
+  });
+}
+function syncText() {
+  const s = status, waiting = (s.bills || 0) + (s.items || 0);
+  if (s.error) return s.error;
+  return (s.online === "yes" ? "Connected to the shop PC" : s.online === "no" ? "Offline: the shop PC is not in reach" : "Checking the shop PC…")
+    + (waiting ? ` · ${waiting} waiting` : " · all sent") + (s.last_sync ? ` · items updated ${s.last_sync.slice(5, 16)}` : "");
+}
+function refreshStatus(s) {
+  if (!s) { try { s = JSON.parse(native.status()); } catch (e) { s = {}; } }
+  status = s;
+  const pill = $("#pill"), waiting = (s.bills || 0) + (s.items || 0);
+  pill.className = s.error || s.failed ? "err" : s.online === "no" ? "off" : "";
+  pill.textContent = s.error ? "PC: check" : s.failed ? `${s.failed} refused` : (s.online === "no" ? "Offline" : s.online === "yes" ? "PC ✓" : "…") + (waiting ? ` · ${waiting} waiting` : "");
+}
+window.onSync = json => {
+  let s = {}; try { s = JSON.parse(json); } catch (e) { }
+  if (s.reload) load();
+  refreshStatus(s);
+  const d = $("#doneSync");
+  if (d && s.online === "yes" && !s.error) d.textContent = (s.bills || 0) ? "Still waiting to go to the PC." : "Sent to the shop PC ✓";
+  if (s.manual) toast(syncText(), !!(s.error || s.online === "no"));
+};
+function menu() {
+  const m = modal(`<h2>Menu</h2><div class="menu">
+    <button id="m_sync">🔄 Sync now</button>
+    <button id="m_queue">🧾 Bills on this phone</button>
+    <button id="m_new">➕ New item</button>
+    <button id="m_today">📊 Today's sales (needs the PC)</button>
+    <button id="m_pc">⚙️ PC address &amp; PIN</button></div>
+    <p class="small muted">${esc(syncText())}<br>PC: ${esc(status.server || "")} · ${items.length} items on the phone · app ${esc(native ? native.appVersion() : "")}</p>
+    <button style="width:100%" id="cx">Close</button>`);
+  $("#cx", m).onclick = closeModal;
+  $("#m_sync", m).onclick = () => { closeModal(); native.syncNow(); toast("Syncing…"); };
+  $("#m_queue", m).onclick = showQueue;
+  $("#m_new", m).onclick = () => newItem();
+  $("#m_today", m).onclick = () => { closeModal(); if (status.online === "no") return toast("The shop PC is not in reach", true); native.openOwner(); };
+  $("#m_pc", m).onclick = () => { if (!bill.length || ask("Leave this bill?")) native.changeServer(); };
+}
+
+function setMode(m) { mode = m; $$("footer .pay [data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === m)); }
+$$("footer .pay [data-m]").forEach(b => b.onclick = () => setMode(b.dataset.m));
+$("#disc").oninput = renderTotals;
+$("#save").onclick = save;
+$("#camBtn").onclick = startCamera;
+$("#findBtn").onclick = () => search();
+$("#menuBtn").onclick = menu;
+$("#newBtn").onclick = e => { e.preventDefault(); newItem(); };
+$("#queueBtn").onclick = e => { e.preventDefault(); showQueue(); };
+if (native) { $("#micBtn").style.display = ""; $("#micBtn").onclick = () => native.listen("Say the item name"); }
+$("#addBtn").onclick = () => { const v = $("#code").value; $("#code").value = ""; doScan(v); };
+$("#code").onkeydown = e => { if (e.key === "Enter") $("#addBtn").click(); };
+$("#clearBtn").onclick = e => { e.preventDefault(); if (bill.length && ask("Clear this bill?")) { bill = []; render(); } };
+
+load();
+render();
+refreshStatus();
+</script>
+</body>
+</html>

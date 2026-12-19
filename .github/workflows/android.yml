@@ -15,6 +15,10 @@ on:
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name for a Play build, e.g. 0.4.0 (empty = 0.0.N-dev)"
+        required: false
 
 permissions:
   contents: write
@@ -32,7 +36,7 @@ jobs:
       - name: Version
         id: v
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; elif [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "VSV_VERSION=$V" >> "$GITHUB_ENV"
           echo "VSV_VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"

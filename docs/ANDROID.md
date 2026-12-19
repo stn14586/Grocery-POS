@@ -1,28 +1,36 @@
 # VSV Bill — Android app
 
-The app bills on a phone using the **shop PC's** Grocery POS over the shop Wi-Fi.
-The phone keeps no data of its own: items, batch MRPs, stock and bills all live in the PC
-database, so the counter and the phone never disagree.
+The app bills on a phone **with or without the shop PC**. It keeps a copy of the items, barcodes and batch MRPs
+from the PC (VSV Bill on Windows, port 8765), so it can scan and bill anywhere in the shop even when the PC is off
+or out of Wi-Fi reach. Bills and new items wait on the phone and go to the PC as soon as it can be reached (every
+30 seconds, right after each bill, or Menu → Sync now). Then a fresh copy of the items comes back.
 
 What it does
-- 📷 Camera barcode scanning (Google code scanner, no camera permission needed).
-- Same rules as the counter: the MRP picker when batches have different MRPs, the EAN check
-  digit (misreads are refused), PLU codes ask for the weight, scale labels starting with 2 carry it.
-- The price can never go above MRP (the PC refuses the bill).
-- Save the bill as Cash / UPI / Card. For UPI the phone shows the payment QR for the customer.
-- **Today** button opens the owner view (sales, alerts, recent bills).
-- Bills from the phone show as customer "Phone" and can be reprinted on the PC.
+- 📷 Camera barcode scanning built into the app (ZXing): no internet and no Google download needed.
+  The first scan asks to allow the camera.
+- Same rules as the counter: the MRP picker when batches have different MRPs, the EAN check digit (misreads are
+  refused), PLU codes ask for the weight, scale labels starting with 21-29 carry it.
+- Never above MRP: the phone refuses it, and the PC checks again. A synced line must use an MRP the item's batch
+  has (or had before a change in Items F5); otherwise the PC refuses that bill and the phone shows why.
+- **New item** (or scan an unknown barcode): name, barcode or PLU, MRP, selling price, purchase price, loose by
+  weight. It can be billed at once; on sync the PC makes the item, or joins it to an item with the same barcode.
+- Save the bill as Cash / UPI / Card. For UPI the phone draws the payment QR itself (works offline).
+- Bills show on the phone as M0001, M0002 ...; on the PC they get a normal bill number, customer "Phone", the time
+  they were made on the phone, and an "offline M0001" note in the bill log.
+- Stock: an offline bill is a sale that already happened, so the PC saves it even if it takes stock below 0.
+- **Menu → Bills on this phone** lists what is waiting, what the PC refused (with the reason), and the PC bill
+  numbers of synced bills. **Menu → Today** opens the owner view from the PC.
 
-Security: the app asks for the owner PIN. The PC only lets other devices reach `/m`,
-`/owner` and the PIN-protected `/api/owner/` API. Turn phone billing off in
-**Settings → Android app can make bills**.
+Security: the owner PIN is asked once, with the PC address, and kept on the phone for syncing. Turn phone billing
+off on the PC in Settings (F12): the phone then keeps its bills until it is turned on again.
 
 ## How the app is built
-- Code: `android/` (Java, one screen: a WebView on `http://<PC>:8765/m` plus the camera scanner).
-- The screens themselves are `static/mobile.html` on the PC, so screen changes reach the phone
-  when the PC is updated, without reinstalling the app.
-- GitHub Actions → **Android app** builds `VSV-Bill-x.y.z.apk`. A `v*` tag also attaches it to the
-  GitHub Release next to the Windows installer.
+- Code: `android/` (Java). The billing screen is `android/app/src/main/assets/app/index.html` inside the app, so
+  screen changes need a new app version. `Store.java` keeps catalog.json and queue.json; `Net.java` talks to the
+  PC over the Wi-Fi network itself (the PC hotspot has no internet, so Android might otherwise use mobile data).
+- PC side: `/api/sync/catalog` and `/api/sync/push` in `winforms/src/GroceryPOS.Core/PhoneSync.cs` (branch winforms).
+- GitHub Actions → **Android app** builds `VSV-Bill-x.y.z.apk` and `.aab`. A `v*` tag attaches them to the GitHub
+  Release; "Run workflow" with a version (for example 0.4.0) builds a Play version from any branch.
 
 ## Signing key (set once)
 Every APK must be signed with the same key or the phone refuses the update.
