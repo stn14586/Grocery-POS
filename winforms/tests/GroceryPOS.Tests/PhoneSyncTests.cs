@@ -55,8 +55,11 @@ public sealed class PhoneSyncTests : IAsyncLifetime
         return await r.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    static object Bill(string uid, object[] lines, string mode = "CASH", double discount = 0, string ts = "2026-12-19 09:15:00") =>
-        new { uid, @ref = "M-" + uid, ts, discount, payment_mode = mode, lines };
+    // yesterday: the PC takes a phone time from the last 60 days, so a fixed date here would fail later
+    static readonly string BillTime = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd") + " 09:15:00";
+
+    static object Bill(string uid, object[] lines, string mode = "CASH", double discount = 0) =>
+        new { uid, @ref = "M-" + uid, ts = BillTime, discount, payment_mode = mode, lines };
 
     [Fact]
     public async Task Catalog_has_items_price_choices_barcodes_as_text_and_needs_the_pin()
@@ -90,7 +93,7 @@ public sealed class PhoneSyncTests : IAsyncLifetime
 
         using var con = Db.Connect(_db);
         Assert.Equal(1L, Db.Scalar(con, "SELECT COUNT(*) FROM sales"));
-        Assert.Equal("2026-12-19 09:15:00", Db.Scalar(con, "SELECT ts FROM sales"));
+        Assert.Equal(BillTime, Db.Scalar(con, "SELECT ts FROM sales"));
         Assert.Equal(-2.0, Convert.ToDouble(Db.Scalar(con, "SELECT qty FROM batches WHERE id=$b", ("$b", _saltBatch))));
         Assert.Equal(165.0, Convert.ToDouble(Db.Scalar(con, "SELECT amount FROM sale_payments WHERE mode='UPI'")));
         Assert.Contains("offline M-b1", (string)Db.Scalar(con, "SELECT note FROM sale_log WHERE action='PHONE'")!);
