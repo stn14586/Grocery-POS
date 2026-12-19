@@ -78,6 +78,12 @@ public static class Scan
     {
         var rows = Db.Rows(con, "SELECT id, batch_no, mrp, sell_price, expiry, qty FROM batches WHERE item_id=$i AND active=1 ORDER BY received_on, id",
                            ("$i", itemId));
+        return MergeOptions(rows);
+    }
+
+    /// <summary>PriceOptions for one item's live batch rows (id, batch_no, mrp, sell_price, expiry, qty), oldest first.</summary>
+    public static List<PriceOption> MergeOptions(List<Dictionary<string, object?>> rows)
+    {
         var inStock = rows.Where(r => Convert.ToDouble(r["qty"]) > 0).ToList();
         var use = inStock.Count > 0 ? inStock : rows.TakeLast(1).ToList();
         var opts = new List<PriceOption>();

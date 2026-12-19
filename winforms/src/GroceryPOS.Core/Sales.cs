@@ -121,11 +121,13 @@ public static class Sales
 
     /// <summary>Saves a new bill, or replaces bill <paramref name="editId"/> (same bill number; its stock is put back first).
     /// <paramref name="label"/> goes in the customer column when there is no customer ("Phone" for bills from the phone app).</summary>
-    public static (long Id, string BillNo, double Total) Save(SqliteConnection con, BillDraft bill, Payment pay, long? editId = null, string? label = null)
+    public static (long Id, string BillNo, double Total) Save(SqliteConnection con, BillDraft bill, Payment pay, long? editId = null, string? label = null,
+                                                              string? ts = null, bool forceStock = false, Action<long>? beforeCommit = null)
     {
         if (bill.Lines.Count == 0) throw new PosException("Bill is empty");
         var s = Db.Settings(con);
-        bool allowNeg = s.GetValueOrDefault("allow_negative_stock", "1") == "1";
+        // forceStock: a bill already handed over (made offline on the phone) is saved even if stock goes below 0
+        bool allowNeg = forceStock || s.GetValueOrDefault("allow_negative_stock", "1") == "1";
         var payable = bill.Payable;
 
         foreach (var l in bill.Lines)
@@ -183,9 +185,9 @@ public static class Sales
             ];
             if (sid == 0)
                 sid = Db.Insert(con, """
-                    INSERT INTO sales(bill_no, item_count, gross, discount, round_off, total, payment_mode, tendered, customer)
-                    VALUES ($b,$n,$g,$d,$r,$t,$m,$te,$c)
-                    """, [("$b", billNo), .. head]);
+                    INSERT INTO sales(bill_no, ts, item_count, gross, discount, round_off, total, payment_mode, tendered, customer)
+                    VALUES ($b,COALESCE($ts,datetime('now','localtime')),$n,$g,$d,$r,$t,$m,$te,$c)
+                    """, [("$b", billNo), ("$ts", ts), .. head]);
             else
                 Db.Run(con, """
                     UPDATE sales SET item_count=$n, gross=$g, discount=$d, round_off=$r, total=$t, payment_mode=$m, tendered=$te, customer=$c
@@ -208,6 +210,7 @@ public static class Sales
             foreach (var (mode, amount) in pay.Parts().Where(p => p.amount > 0))
                 Db.Run(con, "INSERT INTO sale_payments(sale_id, mode, amount, customer_id) VALUES ($s,$m,$a,$c)",
                        ("$s", sid), ("$m", mode), ("$a", Money.R2(amount)), ("$c", mode == "CREDIT" ? custId : null));
+            beforeCommit?.Invoke(sid);
             Db.Exec(con, "COMMIT");
             return (sid, billNo, payable);
         }

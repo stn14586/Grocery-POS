@@ -22,7 +22,7 @@ namespace GroceryPOS.Core;
 public sealed class PhoneServer : IAsyncDisposable
 {
     public const int DefaultPort = 8765;
-    public const string Version = "winforms-1";
+    public const string Version = "winforms-2";   // 2: offline sync (/api/sync/)
 
     readonly WebApplication _app;
     readonly string? _dbPath;
@@ -113,6 +113,16 @@ public sealed class PhoneServer : IAsyncDisposable
             return Owner(h, true, con => SaveSale(con, body));
         });
         app.MapGet("/api/owner/sales/{id:long}", (HttpContext h, long id) => Owner(h, true, con => SaleJson(con, id)));
+
+        // Offline phone billing: the phone keeps this copy to bill with no PC in reach, and sends its queue when back.
+        app.MapGet("/api/sync/catalog", (HttpContext h) => Owner(h, false, PhoneSync.Catalog));
+        app.MapPost("/api/sync/push", async (HttpContext h) =>
+        {
+            JsonNode? body;
+            try { body = await JsonNode.ParseAsync(h.Request.Body); }
+            catch (JsonException) { return Error("The phone queue could not be read", 400); }
+            return Owner(h, true, con => PhoneSync.Push(con, body));
+        });
     }
 
     static IResult Page(string file)

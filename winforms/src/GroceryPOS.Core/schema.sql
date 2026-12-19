@@ -189,3 +189,13 @@ CREATE TABLE IF NOT EXISTS expense_log (
     action     TEXT NOT NULL,                -- EDIT / DELETE
     before     TEXT NOT NULL
 );
+
+-- Bills and new items the VSV Bill phone app made offline, by the phone's own id (uid), so a sync that is
+-- sent twice (the reply was lost on the Wi-Fi) never saves the same bill or item twice.
+CREATE TABLE IF NOT EXISTS phone_sync (
+    uid    TEXT PRIMARY KEY,
+    kind   TEXT NOT NULL,                  -- BILL / ITEM
+    pc_id  INTEGER NOT NULL,               -- sales.id or items.id
+    ts     TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    note   TEXT
+);
