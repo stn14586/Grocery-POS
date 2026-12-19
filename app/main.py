@@ -271,6 +271,12 @@ def phone_items(q: str = "", con=Depends(phone_auth)):
     return S.search_items(con, q)
 
 
+@app.post("/api/owner/items")
+def phone_quick_add(data: dict, con=Depends(phone_auth)):
+    # New barcode scanned on the phone: name, MRP, selling price, purchase price in one step.
+    return S.quick_add_item(con, data)
+
+
 @app.post("/api/owner/sales")
 def phone_sale(data: dict, con=Depends(phone_auth)):
     data = {**data, "customer": data.get("customer") or "Phone"}

@@ -164,3 +164,28 @@ def test_phone_billing_api(c):
 def test_lan_address(c):
     r = c.get("/api/lan-address").json()
     assert r["port"] == 8765 and isinstance(r["ips"], list)
+
+
+def test_phone_quick_add_new_barcode(c):
+    # Scanning a new barcode on the phone: add name, MRP, selling and purchase price in one step.
+    phone = TestClient(app, client=("192.168.1.51", 5000))
+    pin = {"X-PIN": "1234"}
+    code = "8901234567890"
+    assert phone.get("/api/owner/scan", params={"code": code}, headers=pin).status_code == 404
+    body = {"barcode": code, "name": "Test Biscuit 100g", "plu": "777", "mrp": 30, "sell_price": 28, "cost_price": 24}
+    # selling above MRP is refused and leaves nothing behind
+    bad = phone.post("/api/owner/items", json={**body, "sell_price": 31}, headers=pin)
+    assert bad.status_code == 400 and "above MRP" in bad.json()["error"]
+    assert phone.get("/api/owner/scan", params={"code": code}, headers=pin).status_code == 404
+    # misread barcode refused
+    assert phone.post("/api/owner/items", json={**body, "barcode": "8901234567891"}, headers=pin).status_code == 422
+    r = phone.post("/api/owner/items", json=body, headers=pin).json()
+    assert r["status"] == "ok" and r["line"]["mrp"] == 30 and r["line"]["price"] == 28
+    # now a normal scan finds it, and the same barcode cannot be added twice
+    assert phone.get("/api/owner/scan", params={"code": code}, headers=pin).json()["line"]["name"] == "Test Biscuit 100g"
+    assert phone.post("/api/owner/items", json=body, headers=pin).status_code == 409
+    assert phone.post("/api/owner/items", json=body).status_code == 401
+    # the PLU works as a typed code too, and cannot be reused
+    assert phone.get("/api/owner/scan", params={"code": "777"}, headers=pin).json()["line"]["name"] == "Test Biscuit 100g"
+    dup = phone.post("/api/owner/items", json={**body, "barcode": "8901234567906"}, headers=pin)
+    assert dup.status_code == 409 and "PLU" in dup.json()["error"]
