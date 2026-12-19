@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     private long lastCatalogMs;
     private volatile String online = "unknown";      // "yes", "no", "unknown"
     private volatile String syncError = "";
+    private volatile String update = Compat.OK;       // "app" / "pc": that side must be updated before they can sync
     private volatile String lastSync = "";
 
     @Override
@@ -222,8 +223,11 @@ public class MainActivity extends Activity {
             io.execute(() -> {
                 String err = null;
                 try {
-                    if (!net.isPos(server, 3000)) {
+                    JSONObject v = net.version(server, 3000);
+                    if (v == null) {
                         err = "No VSV Bill at " + server + ". Is the PC on, VSV Bill open, and the phone on the shop Wi-Fi or PC hotspot?";
+                    } else if (!Compat.OK.equals(Net.compat(v))) {
+                        err = Compat.message(Net.compat(v));
                     } else {
                         String cat = net.call(server, "/api/sync/catalog", p, null, 20000);
                         new JSONObject(cat);   // must be a catalog
@@ -246,6 +250,7 @@ public class MainActivity extends Activity {
                         lastSync = Store.now();
                         online = "yes";
                         syncError = "";
+                        update = Compat.OK;
                         showApp();
                     } else {
                         status.setTextColor(Color.parseColor("#B42318"));
@@ -372,10 +377,17 @@ public class MainActivity extends Activity {
             String pin = prefs().getString(KEY_PIN, "");
             boolean changed = false;
             try {
-                if (!net.isPos(server, 2500)) {
+                JSONObject v = net.version(server, 2500);
+                if (v == null) {
                     online = "no";
+                } else if (!Compat.OK.equals(Net.compat(v))) {
+                    // Versions do not match: send nothing. Bills stay on the phone and go after the update.
+                    online = "yes";
+                    update = Net.compat(v);
+                    syncError = Compat.message(update);
                 } else {
                     online = "yes";
+                    update = Compat.OK;
                     syncError = "";
                     if (store.pendingBills() + store.pendingItems() > 0) {
                         String ans = net.call(server, "/api/sync/push", pin, store.pushBody().toString(), 30000);
@@ -390,6 +402,7 @@ public class MainActivity extends Activity {
                     changed = true;
                 }
             } catch (Net.HttpError e) {
+                if (e.code == 426) update = Compat.UPDATE_APP;
                 syncError = e.code == 401 ? "PIN changed on the PC: open Menu → PC address & PIN"
                         : e.code == 404 ? "Update VSV Bill on the PC for offline billing"
                         : e.getMessage();
@@ -410,6 +423,7 @@ public class MainActivity extends Activity {
             o.put("online", online);
             o.put("syncing", syncing.get());
             o.put("error", syncError);
+            o.put("update", update);
             o.put("last_sync", lastSync);
             o.put("bills", store.pendingBills());
             o.put("items", store.pendingItems());

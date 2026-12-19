@@ -56,6 +56,7 @@
 <body>
 <header><b id="shop">VSV Bill</b><span id="pill">…</span><button id="menuBtn">Menu</button></header>
 <main>
+ <div id="upd" class="panel" style="display:none;margin-bottom:10px;border:2px solid var(--bad)"></div>
  <div id="off" class="panel" style="display:none;margin-bottom:10px"></div>
  <button id="camBtn" class="primary">📷 Scan barcode</button>
  <div class="scanbar">
@@ -446,16 +447,20 @@ function syncText() {
 function refreshStatus(s) {
   if (!s) { try { s = JSON.parse(native.status()); } catch (e) { s = {}; } }
   status = s;
+  const u = $("#upd");
+  u.style.display = s.update ? "" : "none";
+  if (s.update) u.innerHTML = `<b class="bad">${s.update === "app" ? "Please update the app" : "Please update VSV Bill on the shop PC"}</b><p class="small" style="margin:6px 0 0">${esc(s.error)} You can keep billing: bills stay on this phone and go to the PC after the update.${s.update === "app" ? " Do not uninstall the app, or the waiting bills are lost." : ""}</p>`;
   const pill = $("#pill"), waiting = (s.bills || 0) + (s.items || 0);
   pill.className = s.error || s.failed ? "err" : s.online === "no" ? "off" : "";
-  pill.textContent = s.error ? "PC: check" : s.failed ? `${s.failed} refused` : (s.online === "no" ? "Offline" : s.online === "yes" ? "PC ✓" : "…") + (waiting ? ` · ${waiting} waiting` : "");
+  pill.textContent = s.update === "app" ? "Update app" : s.update === "pc" ? "Update PC" : s.error ? "PC: check" : s.failed ? `${s.failed} refused` : (s.online === "no" ? "Offline" : s.online === "yes" ? "PC ✓" : "…") + (waiting ? ` · ${waiting} waiting` : "");
 }
 window.onSync = json => {
   let s = {}; try { s = JSON.parse(json); } catch (e) { }
   if (s.reload) load();
   refreshStatus(s);
   const d = $("#doneSync");
-  if (d && s.online === "yes" && !s.error) d.textContent = (s.bills || 0) ? "Still waiting to go to the PC." : "Sent to the shop PC ✓";
+  if (d && s.error) d.textContent = "Kept on the phone: " + s.error;
+  else if (d && s.online === "yes") d.textContent = (s.bills || 0) ? "Still waiting to go to the PC." : "Sent to the shop PC ✓";
   if (s.manual) toast(syncText(), !!(s.error || s.online === "no"));
 };
 function menu() {

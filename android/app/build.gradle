@@ -51,4 +51,5 @@ dependencies {
     // (the old Google code scanner had to download a module first and said "Scanner not ready" on the PC hotspot).
     // Pure Java, so nothing to align for 16 KB page-size phones.
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    testImplementation "junit:junit:4.13.2"
 }

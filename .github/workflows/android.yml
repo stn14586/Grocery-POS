@@ -55,7 +55,7 @@ jobs:
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --refresh-dependencies assembleRelease bundleRelease
+          ./gradlew --no-daemon --refresh-dependencies testReleaseUnitTest assembleRelease bundleRelease
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/VSV-Bill-${{ steps.v.outputs.version }}.apk"
           # The .aab is what Google Play Console takes (Play signs the final app; this key is the upload key).

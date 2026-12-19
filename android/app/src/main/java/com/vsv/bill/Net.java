@@ -60,6 +60,7 @@ final class Net {
         try {
             c.setRequestProperty("X-PIN", pin == null ? "" : pin);
             c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("X-App-Protocol", String.valueOf(Compat.APP_PROTOCOL));   // the PC refuses an app that is too old
             if (body != null) {
                 byte[] b = body.getBytes(StandardCharsets.UTF_8);
                 c.setRequestMethod("POST");
@@ -85,6 +86,21 @@ final class Net {
         } finally {
             c.disconnect();
         }
+    }
+
+    /** The PC's answer to /api/version, or null when no VSV Bill answers there. */
+    org.json.JSONObject version(String server, int timeoutMs) {
+        try {
+            org.json.JSONObject v = new org.json.JSONObject(call(server, "/api/version", "", null, timeoutMs));
+            return v.has("version") ? v : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Compat.OK, UPDATE_APP or UPDATE_PC for a PC that answered version(). A PC from before the check sends no numbers. */
+    static String compat(org.json.JSONObject v) {
+        return Compat.check(v.optInt("sync_protocol", 1), v.optInt("min_phone_protocol", 1));
     }
 
     /** True when the address answers like the shop PC (GET /api/version). */

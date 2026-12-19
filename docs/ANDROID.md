@@ -24,6 +24,13 @@ What it does
 Security: the owner PIN is asked once, with the PC address, and kept on the phone for syncing. Turn phone billing
 off on the PC in Settings (F12): the phone then keeps its bills until it is turned on again.
 
+## Version check (PC and phone)
+The PC (`PhoneServer.SyncProtocol`) and the app (`Compat.APP_PROTOCOL`) carry a number for the sync messages. Before each
+sync the app reads the PC's numbers. If the app is older than `PhoneServer.MinPhoneProtocol` it shows "Please update the
+app", and the PC also refuses it (426). If the PC is older than `Compat.MIN_PC` it asks to update the PC. Billing goes on
+and the bills wait on the phone. App 0.4.0 sends no number and counts as 1.
+When the sync messages change: add 1 on both sides; raise the minimum only when old ones can no longer work.
+
 ## How the app is built
 - Code: `android/` (Java). The billing screen is `android/app/src/main/assets/app/index.html` inside the app, so
   screen changes need a new app version. `Store.java` keeps catalog.json and queue.json; `Net.java` talks to the
