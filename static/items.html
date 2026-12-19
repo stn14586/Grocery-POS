@@ -13,7 +13,7 @@
    <div class="row"><input id="q" placeholder="Filter by name, brand, barcode" style="width:280px"><button id="new" class="primary">+ New item</button></div>
   </div>
   <table>
-   <thead><tr><th>Item</th><th>Barcodes / PLU</th><th class="n">GST</th><th class="n">Stock</th><th class="n">Stock value (cost)</th><th></th></tr></thead>
+   <thead><tr><th>Item</th><th>Barcode</th><th>PLU</th><th class="n">GST</th><th class="n">Stock</th><th class="n">Stock value (cost)</th><th></th></tr></thead>
    <tbody id="list"></tbody>
   </table>
  </section>
@@ -28,7 +28,8 @@ function draw() {
   $("#list").innerHTML = all.filter(r => !q || `${r.name} ${r.brand} ${r.barcodes} ${r.plu}`.toLowerCase().includes(q)).map(r => {
     const low = r.reorder_level > 0 && r.stock <= r.reorder_level;
     return `<tr><td><b>${esc(r.name)}</b> <span class="muted">${esc(r.brand || "")}</span></td>
-     <td class="small">${esc(r.barcodes || "")}${r.plu ? ` <span class="tag">PLU ${esc(r.plu)}</span>` : ""}</td>
+     <td class="small">${esc(r.barcodes || "")}</td>
+     <td class="small">${esc(r.plu || "")}</td>
      <td class="n">${r.gst_rate}%</td>
      <td class="n">${low ? "<span class='tag bad'>" : ""}${+(+r.stock).toFixed(3)} ${r.unit === "kg" ? "kg" : ""}${low ? "</span>" : ""}</td>
      <td class="n">₹${money(r.stock_value)}</td>
