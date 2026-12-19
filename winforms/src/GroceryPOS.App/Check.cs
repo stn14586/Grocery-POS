@@ -343,12 +343,16 @@ static class Check
         // billing: a barcode the shop does not have opens the short New item box (name, MRP, selling, purchase), then Qty 1
         shotTaken = false;
         (quickName, quickMrp, quickSell, quickCost) = ("Aachi Masala 100g", "55", "52", "45");
+        QuickItemForm.CodeForTest = "777";
         Step("8906021120418");
         quick.Stop();
         Expect("unknown barcode: name and prices in one box, cursor in Qty",
                form.Snapshot().Contains("pending=Aachi Masala 100g") && form.Snapshot().Contains(",3 edit=True"), form.Snapshot());
         using (var con = Db.Connect())
             Expect("purchase price kept as the cost", Convert.ToDouble(Db.Scalar(con, "SELECT b.cost_price FROM batches b JOIN items i ON i.id=b.item_id WHERE i.name='Aachi Masala 100g'")) == 45, "checked");
+        QuickItemForm.CodeForTest = null;
+        using (var con = Db.Connect())
+            Expect("a barcode item can get a product code too (777)", Convert.ToString(Db.Scalar(con, "SELECT plu FROM items WHERE name='Aachi Masala 100g'")) == "777", "");
         Step(null);
         Expect("Enter = 1 at Rs 52", form.Snapshot().Contains("Aachi Masala 100gx1@52.00"), form.Snapshot());
         form.ClearForTest();

@@ -14,6 +14,8 @@ sealed class QuickItemForm : Form
     readonly TextBox _mrp = Ui.Box(16, 150);
     readonly TextBox _sell = Ui.Box(16, 150);
     readonly TextBox _cost = Ui.Box(16, 150);
+    readonly TextBox _bc = Ui.Box(14, 185);      // barcode (optional when a product code is given)
+    readonly TextBox _pc = Ui.Box(14, 110);      // product code / PLU (optional)
     readonly Label _msg = Ui.Label("", 11, FontStyle.Bold, Ui.Muted);
     readonly Button _speak = Ui.Button("F6  Speak", Ui.BrandDark, 130, 38);
     readonly TextBox[] _order;
@@ -43,7 +45,18 @@ sealed class QuickItemForm : Form
             if (extra != null) { extra.Location = new Point(box.Right + 12, y + 2); Controls.Add(extra); }
             y += 56;
         }
-        if (existing == null) { _name.Width = 300; Row("Name", _name, null); }
+        if (existing == null)
+        {
+            _name.Width = 300; Row("Name", _name, null);
+            _bc.Text = barcode ?? ""; _pc.Text = plu ?? "";
+            if (barcode != null) _bc.ReadOnly = true;      // what was scanned / typed in billing stays
+            if (plu != null) _pc.ReadOnly = true;
+            var pcl = Ui.Label("Product code", 12, FontStyle.Bold, Ui.Muted); pcl.Location = new Point(420, y + 8); Controls.Add(pcl);
+            _pc.Location = new Point(556, y); Controls.Add(_pc);
+            Row("Barcode", _bc, null);
+            var hint = Ui.Label("a product can have a barcode, a product code, or both (Enter = skip)", 9, FontStyle.Regular, Ui.Muted);
+            hint.Location = new Point(220, y - 14); Controls.Add(hint); y += 8;
+        }
         Row("MRP  Rs", _mrp, Ui.Label("printed on the pack", 9, FontStyle.Regular, Ui.Muted));
         Row("Selling price  Rs", _sell, Ui.Label("Enter = same as MRP", 9, FontStyle.Regular, Ui.Muted));
         Row("Purchase price  Rs", _cost, Ui.Label("what the shop paid (cost); Enter = 0", 9, FontStyle.Regular, Ui.Muted));
@@ -60,7 +73,10 @@ sealed class QuickItemForm : Form
         CancelButton = cancel;
         Controls.AddRange([save, cancel]);
         ClientSize = new Size(680, y + 100);
-        _order = existing == null ? [_name, _mrp, _sell, _cost] : [_mrp, _sell, _cost];
+        _order = existing != null ? [_mrp, _sell, _cost]
+               : barcode != null ? [_name, _pc, _mrp, _sell, _cost]
+               : plu != null ? [_name, _bc, _mrp, _sell, _cost]
+               : [_name, _bc, _pc, _mrp, _sell, _cost];
 
         Shown += (_, _) =>
         {
@@ -165,6 +181,8 @@ sealed class QuickItemForm : Form
     {
         if (box == _name) _name.Text = Tidy(_name.Text);
         if (box == _name && _name.Text.Trim().Length == 0) { Note("Type the name (or F6 and say it).", Ui.Bad); return false; }
+        if (box == _bc && _bc.Text.Trim() is { Length: > 0 } b && !(b.Length is >= 7 and <= 14 && b.All(char.IsAsciiDigit))) { Note("Barcode: 7 to 14 digits (or leave it empty).", Ui.Bad); _bc.SelectAll(); return false; }
+        if (box == _pc && _pc.Text.Trim() is { Length: > 0 } p && (p.Length > 10 || p.Any(char.IsWhiteSpace))) { Note("Product code: up to 10 letters / digits, no spaces (or leave it empty).", Ui.Bad); _pc.SelectAll(); return false; }
         if (box == _mrp && Ui.Num(_mrp.Text) is not > 0) { Note("Type the MRP printed on the pack.", Ui.Bad); _mrp.SelectAll(); return false; }
         if (box == _sell && (Ui.Num(_sell.Text) is not { } s || s <= 0)) { Note("Type the selling price.", Ui.Bad); _sell.SelectAll(); return false; }
         if (box == _sell && Ui.Num(_sell.Text) > Ui.Num(_mrp.Text) + 1e-9) { Note("Selling price is above MRP - not allowed.", Ui.Bad); _sell.SelectAll(); return false; }
@@ -187,7 +205,7 @@ sealed class QuickItemForm : Form
         try
         {
             using var con = Db.Connect();
-            if (_existing == null) ItemId = Items.CreateAtCounter(con, _name.Text.Trim(), _barcode, mrp, sell, cost, _plu);
+            if (_existing == null) ItemId = Items.CreateAtCounter(con, _name.Text.Trim(), _bc.Text.Trim() is { Length: > 0 } bc ? bc : null, mrp, sell, cost, _pc.Text.Trim() is { Length: > 0 } pc ? pc : null);
             else { Items.FirstPrice(con, _existing.Id, mrp, sell, cost); ItemId = _existing.Id; }
             DialogResult = DialogResult.OK;
         }
@@ -198,9 +216,11 @@ sealed class QuickItemForm : Form
     void Note(string text, Color color) { _msg.ForeColor = color; _msg.Text = text; }
 
     // ------------------------------------------------------------------ for the screen check only
+    internal static string? CodeForTest;
     internal void FillForTest(string? name, string mrp, string sell, string cost)
     {
         if (name != null) _name.Text = name;
+        if (CodeForTest != null && !_pc.ReadOnly) _pc.Text = CodeForTest;
         _mrp.Text = mrp; _sell.Text = sell; _cost.Text = cost;
         Save();
     }
