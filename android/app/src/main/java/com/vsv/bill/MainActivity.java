@@ -223,11 +223,11 @@ public class MainActivity extends Activity {
             io.execute(() -> {
                 String err = null;
                 try {
-                    JSONObject v = net.version(server, 3000);
-                    if (v == null) {
+                    JSONObject pc = net.version(server, 3000);
+                    if (pc == null) {
                         err = "No VSV Bill at " + server + ". Is the PC on, VSV Bill open, and the phone on the shop Wi-Fi or PC hotspot?";
-                    } else if (!Compat.OK.equals(Net.compat(v))) {
-                        err = Compat.message(Net.compat(v));
+                    } else if (!Compat.OK.equals(Net.compat(pc))) {
+                        err = Compat.message(Net.compat(pc));
                     } else {
                         String cat = net.call(server, "/api/sync/catalog", p, null, 20000);
                         new JSONObject(cat);   // must be a catalog
