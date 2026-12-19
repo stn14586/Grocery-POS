@@ -22,7 +22,16 @@ namespace GroceryPOS.Core;
 public sealed class PhoneServer : IAsyncDisposable
 {
     public const int DefaultPort = 8765;
-    public const string Version = "winforms-2";   // 2: offline sync (/api/sync/)
+    public const string Version = "winforms-3";   // 2: offline sync (/api/sync/), 3: version check with the phone app
+
+    /// <summary>
+    /// The version of the phone sync messages (/api/sync/), not of the app. The phone app sends its own number in X-App-Protocol;
+    /// no header = 1 (VSV Bill phone app 0.4.0). Add 1 here and in the app (Compat.java) when the messages change. When phones on an
+    /// old number can no longer work with this PC, raise MinPhoneProtocol too: they are then told to update and keep their bills.
+    /// </summary>
+    public const int SyncProtocol = 2;
+    public const int MinPhoneProtocol = 1;
+    readonly int _minPhone;
 
     readonly WebApplication _app;
     readonly string? _dbPath;
@@ -31,8 +40,9 @@ public sealed class PhoneServer : IAsyncDisposable
 
     public int Port { get; private set; }
 
-    PhoneServer(int port, string? dbPath)
+    PhoneServer(int port, string? dbPath, int minPhone)
     {
+        _minPhone = minPhone;
         _dbPath = dbPath;
         var b = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         b.Logging.ClearProviders();
@@ -42,9 +52,9 @@ public sealed class PhoneServer : IAsyncDisposable
     }
 
     /// <summary>Starts listening on all network cards. Throws IOException when the port is in use.</summary>
-    public static async Task<PhoneServer> StartAsync(int port = DefaultPort, string? dbPath = null)
+    public static async Task<PhoneServer> StartAsync(int port = DefaultPort, string? dbPath = null, int minPhoneProtocol = MinPhoneProtocol)
     {
-        var s = new PhoneServer(port, dbPath);
+        var s = new PhoneServer(port, dbPath, minPhoneProtocol);
         await s._app.StartAsync();
         s.Port = port;
         return s;
@@ -85,7 +95,10 @@ public sealed class PhoneServer : IAsyncDisposable
         app.MapGet("/owner", () => Page("owner.html"));
         app.MapGet("/static/{file}", (string file) => Page(file));
         app.MapGet("/favicon.ico", () => Results.NoContent());
-        app.MapGet("/api/version", () => Results.Json(new { version = Version, app = "VSV Bill (PC)" }, Json));
+        app.MapGet("/api/version", () => Results.Json(new
+        {
+            version = Version, app = "VSV Bill (PC)", sync_protocol = SyncProtocol, min_phone_protocol = _minPhone,
+        }, Json));
 
         app.MapGet("/api/owner/info", (HttpContext h) => Owner(h, false, con =>
         {
@@ -115,9 +128,10 @@ public sealed class PhoneServer : IAsyncDisposable
         app.MapGet("/api/owner/sales/{id:long}", (HttpContext h, long id) => Owner(h, true, con => SaleJson(con, id)));
 
         // Offline phone billing: the phone keeps this copy to bill with no PC in reach, and sends its queue when back.
-        app.MapGet("/api/sync/catalog", (HttpContext h) => Owner(h, false, PhoneSync.Catalog));
+        app.MapGet("/api/sync/catalog", (HttpContext h) => OldPhone(h) ?? Owner(h, false, PhoneSync.Catalog));
         app.MapPost("/api/sync/push", async (HttpContext h) =>
         {
+            if (OldPhone(h) is { } old) return old;
             JsonNode? body;
             try { body = await JsonNode.ParseAsync(h.Request.Body); }
             catch (JsonException) { return Error("The phone queue could not be read", 400); }
@@ -149,6 +163,15 @@ public sealed class PhoneServer : IAsyncDisposable
     }
 
     static IResult Error(string message, int code) => Results.Json(new { error = message }, Json, statusCode: code);
+
+    /// <summary>426 "Please update the app" when the phone app is too old for this PC; null = it may go on. Nothing is read or saved.</summary>
+    IResult? OldPhone(HttpContext h)
+    {
+        var sent = h.Request.Headers["X-App-Protocol"].ToString();
+        int phone = sent.Length == 0 ? 1 : int.TryParse(sent, out var n) ? n : 0;
+        return phone >= _minPhone ? null
+            : Error("Please update the app: this phone has an old VSV Bill app that does not match the shop PC. Update it from Play Store. Bills on the phone are kept.", 426);
+    }
 
     /// <summary>Checks the PIN (5 wrong in a row = wait 30 seconds) and, for billing calls, that phone billing is on.</summary>
     IResult Owner(HttpContext h, bool billing, Func<SqliteConnection, object> work)
