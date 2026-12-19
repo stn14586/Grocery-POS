@@ -51,5 +51,8 @@ dependencies {
     // (the old Google code scanner had to download a module first and said "Scanner not ready" on the PC hotspot).
     // Pure Java, so nothing to align for 16 KB page-size phones.
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    // ZXing asks for the camera through AndroidX but does not list it as a dependency. Without this line the app
+    // builds fine and then stops when the scanner opens (0.4.0 and 0.5.0 did). CI opens the scanner to check it.
+    implementation "androidx.core:core:1.13.1"
     testImplementation "junit:junit:4.13.2"
 }
